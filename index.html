@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark" data-bs-theme="dark">
+<head>
+  <script data-cfasync="false">(function(){try{if(!/[?&]reset=1(?:&|$)/.test(location.search))return;var jobs=[],done=function(){try{location.replace(location.pathname);}catch(e){}};if(window.caches&&caches.keys)jobs.push(caches.keys().then(function(k){return Promise.all(k.map(function(x){return caches.delete(x);}));}));if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)jobs.push(navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister();}));}));Promise.all(jobs).then(done,done);setTimeout(done,4000);}catch(e){}})();</script>
+  <script data-cfasync="false">(function(){var box,list=[],DBG=/(?:[?&]|#)debug=1(?:&|$)/.test(location.search+location.hash);function show(){if(!DBG)return;if(!document.body)return setTimeout(show,200);if(!box){box=document.createElement('div');box.style.cssText='position:fixed;left:6px;right:6px;bottom:6px;z-index:2147483647;background:#7f1d1d;color:#fff;font:11px/1.5 monospace;padding:8px;border-radius:8px;max-height:40vh;overflow:auto;direction:ltr;text-align:left;white-space:pre-wrap';box.onclick=function(){try{navigator.clipboard.writeText(box.innerText);}catch(e){}};document.body.appendChild(box);}box.textContent='PWA error\n'+list.slice(-4).join('\n');}function add(m){if(/ResizeObserver|Script error\.?$|Failed to fetch|NetworkError|Load failed|AbortError/i.test(m))return;list.push(m);show();}window.addEventListener('error',function(e){if(e.target&&e.target!==window&&(e.target.src||e.target.href)){add('LOAD FAIL: '+(e.target.src||e.target.href));return;}add((e.message||'error')+' @'+String(e.filename||'').split('/').pop()+':'+e.lineno);},true);window.addEventListener('unhandledrejection',function(e){add('promise: '+(e.reason&&(e.reason.message||e.reason)));});})();</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>SAYRA Fleet &amp; Marine Buoy Control System</title>
+  <meta name="theme-color" content="#06121b">
+  <link rel="manifest" href="manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SAYRA">
+  <link rel="icon" href="icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="lib/leaflet/leaflet.css">
+  <link rel="stylesheet" href="skin/sayra-glass.css?v=5.2.https2">
+  <script data-cfasync="false">(function(){try{if(window.caches&&caches.keys){caches.keys().then(function(ks){ks.forEach(function(k){if(/sayra-pwa-v(?:4|5\.0|5\.1)/i.test(k))caches.delete(k);});}).catch(function(){});}if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(r){try{r.update();}catch(e){}}).catch(function(){});}}catch(e){}})();</script>
+</head>
+<body>
+
+  <!-- ======================== LOGIN / AUTH SCREEN ======================== -->
+  <section id="authScreen" class="auth-screen" aria-label="ورود به سامانه سایرا">
+    <div class="sx-sea" aria-hidden="true">
+      <div class="sx-sun"></div>
+      <div class="sx-stars"></div>
+      <div class="sx-horizon"></div>
+      <div class="sx-grid-sea"></div>
+      <svg class="sx-buoy-wrap" viewBox="0 0 180 240" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="sbHull" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ff8a3d"/><stop offset="100%" stop-color="#d95326"/></linearGradient>
+          <linearGradient id="sbBand" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#38bdf8"/><stop offset="50%" stop-color="#4fe0cf"/><stop offset="100%" stop-color="#0ea5e9"/></linearGradient>
+          <linearGradient id="sbSolar" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0c4a6e"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>
+        </defs>
+        <ellipse class="sx-ripple" cx="90" cy="190" rx="56" ry="8" fill="none" stroke="rgba(79,224,207,.55)" stroke-width="2"/>
+        <g class="sx-buoy">
+          <!-- Radio telemetry waves from mast antenna -->
+          <circle class="sx-sig" cx="90" cy="30" r="14" fill="none" stroke="#4fe0cf" stroke-width="2"/>
+          <circle class="sx-sig s2" cx="90" cy="30" r="22" fill="none" stroke="#6cb8ff" stroke-width="1.6"/>
+          <circle class="sx-sig s3" cx="90" cy="30" r="30" fill="none" stroke="#fde047" stroke-width="1.2"/>
+          <!-- Antenna & beacon mast -->
+          <line x1="90" y1="14" x2="90" y2="48" stroke="#e2e8f0" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="90" cy="14" r="3.2" fill="#4fe0cf"/>
+          <circle class="sx-lamp" cx="90" cy="30" r="6" fill="#fde047"/>
+          <!-- Lattice Telecom Tripod Tower -->
+          <path d="M74 114 L84 48 L96 48 L106 114 M79 86 L101 86 M82 67 L98 67 M76 112 L100 86 M104 112 L80 86" stroke="#cbd5e1" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Angled Solar Array -->
+          <polygon points="62,92 84,82 88,96 66,106" fill="url(#sbSolar)" stroke="#4fe0cf" stroke-width="1.4"/>
+          <polygon points="96,82 118,92 114,106 92,96" fill="url(#sbSolar)" stroke="#4fe0cf" stroke-width="1.4"/>
+          <!-- Sea-Glass Dome & Hull -->
+          <rect x="64" y="112" width="52" height="10" rx="5" fill="#94a3b8"/>
+          <path d="M50 122 L130 122 L138 158 Q90 172 42 158 Z" fill="url(#sbHull)"/>
+          <path d="M58 126 Q90 134 122 126" stroke="#fff" stroke-width="3" fill="none" opacity=".45" stroke-linecap="round"/>
+          <!-- Reflective Aqua Collars -->
+          <rect x="34" y="158" width="112" height="13" rx="6.5" fill="url(#sbBand)"/>
+          <rect x="44" y="171" width="92" height="9" rx="4.5" fill="rgba(255,255,255,.85)"/>
+          <!-- Submerged Keel / Mooring Counterweight -->
+          <rect x="78" y="180" width="24" height="32" rx="6" fill="#1e293b"/>
+          <circle cx="90" cy="216" r="6" fill="#475569"/>
+        </g>
+      </svg>
+      <svg class="sx-wave sx-wave-1" preserveAspectRatio="none" viewBox="0 0 2400 320">
+        <path d="M0 95 C150 30, 300 30, 450 95 C600 160, 750 160, 900 95 C1050 30, 1200 30, 1350 95 C1500 160, 1650 160, 1800 95 C1950 30, 2100 30, 2250 95 L2400 95 V320 H0Z" fill="rgba(79,224,207,.16)"/>
+      </svg>
+      <svg class="sx-wave sx-wave-2" preserveAspectRatio="none" viewBox="0 0 2400 320">
+        <path d="M0 110 C200 45, 400 45, 600 110 C800 175, 1000 175, 1200 110 C1400 45, 1600 45, 1800 110 C2000 175, 2200 175, 2400 110 V320 H0Z" fill="rgba(47,134,200,.24)"/>
+      </svg>
+      <svg class="sx-wave sx-wave-3" preserveAspectRatio="none" viewBox="0 0 2400 320">
+        <path d="M0 130 C160 72, 320 72, 480 130 C640 188, 800 188, 960 130 C1120 72, 1280 72, 1440 130 C1600 188, 1760 188, 1920 130 C2080 72, 2240 72, 2400 130 V320 H0Z" fill="rgba(8,36,56,.46)"/>
+      </svg>
+    </div>
+
+    <div class="auth-top">
+      <button type="button" class="auth-pill" id="authThemeBtn"></button>
+      <div class="auth-pill" style="gap:4px">
+        <span data-i18n="langShort">زبان</span>:
+        <button type="button" class="btn-link" style="padding:2px 5px" onclick="setLang('fa')">فا</button>
+        <button type="button" class="btn-link" style="padding:2px 5px" onclick="setLang('en')">EN</button>
+        <button type="button" class="btn-link" style="padding:2px 5px" onclick="setLang('ar')">ع</button>
+      </div>
+    </div>
+
+    <div class="g auth-card in">
+      <div class="auth-head">
+        <div class="auth-mk" id="authLogo"></div>
+        <h1 data-i18n="appTitle">سامانه سایرا</h1>
+        <p data-i18n="authSubtitle">برای ورود، نقش خودتان را انتخاب کنید</p>
+      </div>
+
+      <!-- Role Selector -->
+      <div class="role-seg">
+        <button type="button" class="role-btn on" id="roleBtnHost" onclick="selectRole('host')">
+          <span id="icRoleHost"></span>
+          <span data-i18n="roleHostLabel">میزبان</span>
+          <small data-i18n="roleHostSub">مدیریت و فرمان کامل</small>
+        </button>
+        <button type="button" class="role-btn" id="roleBtnGuest" onclick="selectRole('guest')">
+          <span id="icRoleGuest"></span>
+          <span data-i18n="roleGuestLabel">مهمان</span>
+          <small data-i18n="roleGuestSub">مشاهده ناوگان و داده</small>
+        </button>
+      </div>
+
+      <!-- HOST PANEL -->
+      <div id="hostPanel">
+        <div class="sub-seg" id="hostSubSeg">
+          <button type="button" class="on" id="btnModeLogin" onclick="setHostMode('login')" data-i18n="hostModeLogin">ورود</button>
+          <button type="button" id="btnModeSignup" onclick="setHostMode('signup')" data-i18n="hostModeSignup">ثبت‌نام میزبان جدید</button>
+        </div>
+
+        <!-- Host Login -->
+        <form id="hostLoginForm" class="f-stack" autocomplete="on" method="post" action="./" onsubmit="event.preventDefault(); hostLoginSubmit()">
+          <div id="savedHostBox" class="saved-accts" style="display:none"></div>
+          <input class="inp" id="hostEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" data-i18n-ph="phHostEmail" placeholder="ایمیل میزبان" autocomplete="username">
+          <div class="pw-wrap">
+            <input class="inp" id="hostPass" name="password" type="password" data-i18n-ph="phPassword" placeholder="رمز عبور" autocomplete="current-password">
+            <button type="button" class="pw-eye" onclick="toggleEye('hostPass', this)" aria-label="نمایش رمز"></button>
+          </div>
+          <label class="rem-row"><input type="checkbox" id="remHostChk" checked><span data-i18n="rememberHostLbl">ذخیره حساب و پیشنهاد در ورود بعدی</span></label>
+          <button type="submit" class="btn btn-pri" id="btnHostLoginSubmit" data-i18n="btnHostLogin">ورود به عنوان میزبان</button>
+          <div style="text-align:center">
+            <button type="button" class="btn-link" onclick="setHostMode('forgot')" data-i18n="linkForgot">فراموشی رمز عبور</button>
+          </div>
+        </form>
+
+        <!-- Host Forgot Password -->
+        <div id="hostForgotForm" class="f-stack" style="display:none">
+          <div id="forgotStep1" class="f-stack">
+            <p class="note-muted" data-i18n="forgotHint">ایمیل حساب خود را وارد کنید تا کد بازیابی ارسال شود.</p>
+            <input class="inp" id="forgotEmail" type="email" data-i18n-ph="phEmail" placeholder="ایمیل">
+            <button type="button" class="btn btn-pri" id="btnSendResetCode" onclick="sendResetCode(false)" data-i18n="btnSendResetCode">ارسال کد بازیابی</button>
+          </div>
+          <div id="forgotStep2" class="f-stack" style="display:none">
+            <p class="note-muted" data-i18n="resetHint">کد بازیابی به ایمیل شما ارسال شد.</p>
+            <input class="inp ltr" id="resetCode" type="text" inputmode="numeric" data-i18n-ph="phResetCode" placeholder="کد بازیابی">
+            <div class="pw-wrap">
+              <input class="inp" id="resetPass" name="new-password" type="password" autocomplete="new-password" data-i18n-ph="phNewPass" placeholder="رمز عبور جدید">
+              <button type="button" class="pw-eye" onclick="toggleEye('resetPass', this)" aria-label="نمایش رمز"></button>
+            </div>
+            <button type="button" class="btn btn-ok" id="btnConfirmReset" onclick="confirmReset()" data-i18n="btnResetPassword">تغییر رمز عبور</button>
+            <div style="display:flex;justify-content:space-between">
+              <button type="button" class="btn-link" onclick="sendResetCode(true)" data-i18n="btnResendCode">ارسال مجدد کد</button>
+              <button type="button" class="btn-link" onclick="backForgot1()" data-i18n="btnBackEditEmail">ویرایش ایمیل</button>
+            </div>
+          </div>
+          <div style="text-align:center">
+            <button type="button" class="btn-link" onclick="setHostMode('login')" data-i18n="btnBackToLogin">بازگشت به ورود</button>
+          </div>
+        </div>
+
+        <!-- Host Signup -->
+        <div id="hostSignupForm" class="f-stack" style="display:none">
+          <div id="signupStep1" class="f-stack">
+            <input class="inp" id="suUser" name="name" type="text" autocomplete="name" data-i18n-ph="phUsername" placeholder="نام کاربری">
+            <input class="inp" id="suEmail" name="username" type="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" data-i18n-ph="phEmail" placeholder="ایمیل">
+            <div class="pw-wrap">
+              <input class="inp" id="suPass" name="new-password" type="password" autocomplete="new-password" data-i18n-ph="phPassMin" placeholder="رمز عبور (حداقل ۶ کاراکتر)">
+              <button type="button" class="pw-eye" onclick="toggleEye('suPass', this)" aria-label="نمایش رمز"></button>
+            </div>
+            <input class="inp ltr" id="suMobile" type="tel" data-i18n-ph="phMobile" placeholder="09xxxxxxxxx">
+            <button type="button" class="btn btn-pri" id="btnSendSignupCode" onclick="sendActivationCode(false)" data-i18n="btnSendCode">ارسال کد فعال‌سازی</button>
+          </div>
+          <div id="signupStep2" class="f-stack" style="display:none">
+            <p class="note-muted" data-i18n="activationHint">کد فعال‌سازی به ایمیل شما ارسال شد.</p>
+            <input class="inp ltr" id="suCode" type="text" inputmode="numeric" data-i18n-ph="phActivationCode" placeholder="کد فعال‌سازی">
+            <button type="button" class="btn btn-ok" id="btnConfirmSignup" onclick="confirmActivation()" data-i18n="btnActivate">فعال‌سازی و ورود</button>
+            <div style="display:flex;justify-content:space-between">
+              <button type="button" class="btn-link" onclick="sendActivationCode(true)" data-i18n="btnResendCode">ارسال مجدد کد</button>
+              <button type="button" class="btn-link" onclick="backSignup1()" data-i18n="btnBackEditEmail">ویرایش ایمیل</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GUEST PANEL -->
+      <form id="guestPanel" class="f-stack" autocomplete="on" style="display:none" onsubmit="event.preventDefault(); guestLoginSubmit()">
+        <div id="savedGuestBox" class="saved-accts" style="display:none"></div>
+        <p class="note-muted" data-i18n="guestDesc">اطلاعات میزبان اصلی را برای ورود مهمان وارد کنید.</p>
+        <input class="inp" id="guestUser" name="guest-name" type="text" autocomplete="nickname" data-i18n-ph="phYourUser" placeholder="نام کاربری شما">
+        <input class="inp ltr" id="guestMobile" name="tel" type="tel" autocomplete="tel" data-i18n-ph="phHostMobile" placeholder="شماره موبایل میزبان (09...)">
+        <input class="inp ltr" id="guestRef" name="referral" type="text" autocapitalize="characters" autocomplete="off" data-i18n-ph="phHostRef" placeholder="کد معرف میزبان">
+        <button type="button" class="btn" onclick="openQrCameraScanner()">
+          <span id="icScanQr"></span>
+          <span data-i18n="btnScanQr">اسکن QR میزبان با دوربین</span>
+        </button>
+        <button type="submit" class="btn btn-warn" id="btnGuestLoginSubmit" data-i18n="btnGuestLogin">ورود به عنوان مهمان</button>
+      </form>
+
+      <div class="auth-err" id="authErr"></div>
+    </div>
+  </section>
+
+  <!-- ======================== MAIN APP SHELL ======================== -->
+  <div id="appShell" style="display:none">
+
+    <!-- Floating Top Island -->
+    <header class="isl" role="toolbar">
+      <button type="button" class="ib" id="mb" aria-label="منو"></button>
+      <div class="bd">
+        <span class="b" id="bgsm"></span>
+        <span class="b" id="bgps"></span>
+        <span class="b" id="bcore"></span>
+      </div>
+      <div class="en">
+        <div class="role-wrap">
+          <span class="role" id="userRoleBadge">میزبان</span>
+          <button type="button" class="conn-tag" id="connTag" onclick="openModeSheet({source:'tag'})">
+            <i></i><span id="connTagTxt">آنلاین</span><span class="csub" id="connTagSub"></span>
+          </button>
+        </div>
+        <span class="bt" id="ib" title="12.6 V"><i id="ibf"></i><span id="ibn">۹۲٪</span></span>
+        <button type="button" class="ib d" id="lo" aria-label="خروج" onclick="appLogout()"></button>
+      </div>
+    </header>
+
+    <!-- Navigation Drawer -->
+    <div class="sc" id="sc"></div>
+    <aside class="dr" id="dr" aria-label="منوی ناوبری">
+      <div class="dh">
+        <span id="dt"></span>
+        <button type="button" class="ib" id="dx" aria-label="بستن"></button>
+      </div>
+
+      <button type="button" class="nl on" data-sec="recent-data" id="navRecent"></button>
+
+      <button type="button" class="nl" data-sub="fl" id="navFleetParent"></button>
+      <div class="sub o" id="fl"><div>
+        <button type="button" class="nl" data-sec="fleet" data-host-only="1" id="navFleet"></button>
+        <button type="button" class="nl" data-sec="buoy-detail" id="navDetail"></button>
+      </div></div>
+
+      <button type="button" class="nl" data-sub="st" data-host-only="1" id="navSettingsParent"></button>
+      <div class="sub o" id="st" data-host-only="1"><div>
+        <button type="button" class="nl" data-sec="settings" id="navSys"></button>
+        <button type="button" class="nl" data-sec="buoy-settings" id="navBuoySet"></button>
+        <button type="button" class="nl" data-sec="relay-settings" id="navRelay"></button>
+      </div></div>
+
+      <button type="button" class="nl" data-sec="support" data-host-only="1" id="navSupport"></button>
+
+      <div class="dp">
+        <button type="button" id="thm"></button>
+        <button type="button" id="snd"></button>
+      </div>
+      <div class="dp">
+        <button type="button" onclick="dr(false); openModeSheet({source:'drawer'})" data-i18n="drawerConnMode">حالت اتصال</button>
+      </div>
+    </aside>
+
+    <!-- Toasts, Internet/Offline Prompt & Offline Command Batch Queue -->
+    <div class="ns" id="ns">
+      <div class="sx-net-offer" id="sxNetOffer" hidden></div>
+      <div class="bq" id="bq"></div>
+      <div id="ts"></div>
+    </div>
+
+    <!-- Ocean Wave Sound Toggle (Bottom Right, ON by default) & Symmetric iPhone SMS Read FAB (Bottom Left) -->
+    <button type="button" class="ocean" id="oc" aria-label="صدای موج آب" title="صدای موج آب"></button>
+    <button type="button" class="sms-fab" id="sxReadFab" aria-label="خواندن پیامک"><span id="icSmsFab"></span><span id="smsFabTxt" data-i18n="fabRead">خواندن</span></button>
+
+    <!-- Main Container -->
+    <main class="wrap">
+      <div class="ttl in">
+        <div class="mk" id="hdrLogo"></div>
+        <div>
+          <h1 data-i18n="appTitle">سامانه سایرا</h1>
+          <p id="cb">بویه: —</p>
+        </div>
+        <button type="button" class="chip" id="hdrConnChip" onclick="openModeSheet({source:'chip'})">
+          <i class="led" id="hdrLed" style="--c:var(--gr)"></i>
+          <span id="hdrChipTxt">اتصال: آنلاین</span>
+        </button>
+      </div>
+
+      <!-- ======== SECTION 1: HOME DASHBOARD (v4.6 elements in Sea-Glass Bento) ======== -->
+      <section id="sec-recent-data" class="page on sec-anim">
+        <!-- Emergency Leak Banner (shown only on leak) -->
+        <div class="ban" id="bl" style="--c:var(--rd)">
+          <span id="bli"></span>
+          <span data-i18n="leakBanner">هشدار! نشتی آب تشخیص داده شد. خاموشی اضطراری بویه توصیه می‌شود.</span>
+          <button type="button" class="btn btn-sm btn-dng" style="margin-inline-start:auto" onclick="showAlert('leak')" data-i18n="openAlert">باز کردن هشدار</button>
+        </div>
+
+        <div class="L">
+          <!-- Live Map + Coords line right underneath (v4.6) -->
+          <section class="g mp in" style="--i:1">
+            <div class="mh">
+              <h3><span id="imp" style="color:var(--aq);display:flex"></span><span data-i18n="mapTitle">نقشه زنده</span></h3>
+              <small data-i18n="mapHint">روی هر بویه روی نقشه کلیک کنید تا اطلاعاتش لود شود</small>
+            </div>
+            <div class="mv" id="mv">
+              <button type="button" class="ib fb" id="fs" aria-label="تمام‌صفحه کردن نقشه" title="تمام‌صفحه"></button>
+              <div id="gpsMap"></div>
+              <div class="qs">
+                <span data-i18n="quickSwitch">سوییچ سریع:</span>
+                <button type="button" class="qb" id="qb"></button>
+                <div class="mn" id="mn2"></div>
+              </div>
+            </div>
+            <!-- Coords directly under map (v4.6) -->
+            <div class="sx-coords-line">
+              <span class="co-lbl"><span id="hloc" style="color:var(--bl);display:inline-flex"></span><span data-i18n="coordsLbl">موقعیت دقیق GPS</span></span>
+              <span class="co-val" id="valCoords">28.9712° N, 50.8361° E</span>
+              <button type="button" class="cp" id="cp" aria-label="کپی مختصات" title="کپی مختصات"></button>
+            </div>
+          </section>
+
+          <!-- Mission Card (Full width under Top Controls on Desktop & Mobile) -->
+          <article class="g c mis in" style="--i:2;--c:var(--bl)">
+            <div class="tp"><span data-i18n="missionTitle">وضعیت ماموریت</span><div class="hi" id="hms"></div></div>
+            <div class="mrw">
+              <div class="mr">
+                <svg viewBox="0 0 100 100">
+                  <circle class="rt" cx="50" cy="50" r="40"/>
+                  <circle class="rv2" id="mrv" cx="50" cy="50" r="40"/>
+                </svg>
+                <div class="rcn"><strong id="mdn">۶</strong><small data-i18n="of14Days">از ۱۴ روز</small></div>
+              </div>
+              <div class="mtx">
+                <div class="v" style="font-size:1.02rem" id="valMisState">در حال انجام</div>
+                <div class="mis-grid">
+                  <div class="mis-box-row"><small data-i18n="misStartShort">شروع ماموریت</small><b id="misStartVal">۱۴۰۵/۰۹/۱۲</b></div>
+                  <div class="mis-box-row"><small data-i18n="misEndShort">پایان ماموریت</small><b id="misEndVal">۱۴۰۵/۰۹/۲۶</b></div>
+                  <div class="mis-box-row"><small data-i18n="misLeftHrsShort">تا پایان (ساعت)</small><b id="misLeftHrs" style="color:var(--bl)">۱۹۲ ساعت</b></div>
+                  <div class="mis-box-row"><small data-i18n="nextSendShort">ارسال بعدی</small><b id="nx" style="color:var(--am)">—</b></div>
+                </div>
+                <div class="rw"><b id="now" style="font-weight:500;color:var(--mu);font-size:.66rem">—</b></div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Battery Card (6.0-8.0V scale, side-by-side with Attitude Card) -->
+          <article class="g c bat in" style="--i:3;--c:var(--gr)">
+            <div class="tp" style="width:100%"><span data-i18n="batTitle">وضعیت باتری</span></div>
+            <div class="bat-arc-wrap">
+              <svg viewBox="0 0 160 92">
+                <defs>
+                  <linearGradient id="batGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop offset="0%" stop-color="#111111"/>
+                    <stop offset="16%" stop-color="#dc2626"/>
+                    <stop offset="44%" stop-color="#f97316"/>
+                    <stop offset="72%" stop-color="#eab308"/>
+                    <stop offset="100%" stop-color="#10b981"/>
+                  </linearGradient>
+                </defs>
+                <path class="at" d="M20 82A60 60 0 0 1 140 82"/>
+                <path class="av" id="batArc" stroke="url(#batGrad)" stroke-dasharray="188.5" stroke-dashoffset="188.5" d="M20 82A60 60 0 0 1 140 82"/>
+              </svg>
+              <div class="bat-val-box">
+                <strong id="valBat">12.6</strong><small>V</small>
+              </div>
+            </div>
+            <div class="bat-meta-row">
+              <div class="sv" id="valBatStatus">متصل</div>
+              <small class="bat-pct-pill" id="valBatPct">۹۲٪</small>
+            </div>
+            <div class="bat-warn-pill" id="batWarnPill" style="display:none"></div>
+          </article>
+
+          <!-- Aircraft Artificial Horizon / MPU-9250 Attitude Card (Roll / Pitch / Yaw on ALL devices) -->
+          <article class="g c att in" id="attCard" style="--i:4;--c:var(--bl)">
+            <div class="tp">
+              <span data-i18n="attTitle">افق مصنوعی</span>
+              <span class="pill-badge" id="attStatePill" style="--c:var(--aq)">IMU</span>
+            </div>
+            <div class="att-body">
+              <div class="att-dial-wrap">
+                <canvas id="horizonCanvas" width="244" height="244"></canvas>
+              </div>
+              <div class="att-vals">
+                <div class="att-tile"><small data-i18n="attRoll">رول (Roll)</small><b id="valRoll">—</b></div>
+                <div class="att-tile"><small data-i18n="attPitch">پیچ (Pitch)</small><b id="valPitch">—</b></div>
+                <div class="att-tile"><small data-i18n="attYaw">یاو / سمت (Yaw)</small><b id="valYaw">—</b></div>
+              </div>
+            </div>
+          </article>
+
+          <!-- GSM Card (v4.6: NO "متصل" label, animated indicator inline next to title) -->
+          <article class="g c gsm in" style="--i:4;--c:var(--gr)">
+            <div class="tp tp-inline">
+              <span data-i18n="gsmTitle">وضعیت GSM</span>
+              <span class="ind-bars" id="gsmInlineInd" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            </div>
+            <div class="arcw">
+              <svg viewBox="0 0 160 92">
+                <defs><linearGradient id="ga" x1="0" x2="1"><stop offset="0" stop-color="var(--am)"/><stop offset="1" stop-color="var(--gr)"/></linearGradient></defs>
+                <path class="at" d="M20 82A60 60 0 0 1 140 82"/>
+                <path class="av" id="gav" stroke="url(#ga)" stroke-dasharray="188.5" stroke-dashoffset="188.5" d="M20 82A60 60 0 0 1 140 82"/>
+              </svg>
+              <div class="arc-center" id="valRssiArc">-71 dBm</div>
+            </div>
+            <div class="rw"><span data-i18n="rssiLbl">قدرت سیگنال</span><b id="rssi">-71 dBm</b></div>
+          </article>
+
+          <!-- GPS Card (v4.6: NO "متصل" label, animated radar inline next to title) -->
+          <article class="g c gps in" style="--i:5;--c:var(--gr)">
+            <div class="tp tp-inline">
+              <span data-i18n="gpsTitle">وضعیت GPS</span>
+              <span class="ind-radar" id="gpsInlineInd" aria-hidden="true"></span>
+            </div>
+            <div class="sd" id="sdt"></div>
+            <div class="rw"><span data-i18n="satsLbl">ماهواره‌های متصل</span><b id="sat">۹</b></div>
+            <div class="rw"><span data-i18n="spdLbl">سرعت بویه</span><b id="spd">0.4 km/h</b></div>
+          </article>
+
+          <!-- Inside Temp & RH -->
+          <article class="g c tin in" style="--i:6;--c:var(--rd)">
+            <div class="tp"><span data-i18n="tempInTitle">دما و رطوبت داخل</span><div class="hi" id="hti"></div></div>
+            <div class="rw"><span data-i18n="tempInLbl">دمای داخل:</span><span class="bg" style="--c:var(--bl)"><span id="ti">28.5</span> °C</span></div>
+            <div class="pb"><span id="tbi" style="background:linear-gradient(90deg,var(--bl),var(--am),var(--rd))"></span></div>
+            <div class="rw" style="margin-top:8px"><span data-i18n="rhInLbl">رطوبت داخل:</span><span class="bg" style="--c:var(--am)"><span id="rh">42</span>%</span></div>
+            <div class="pb"><span id="rbi" style="background:linear-gradient(90deg,var(--aq),var(--bl))"></span></div>
+            <div class="spkw"><span data-i18n="last24h">۲۴ ساعت اخیر</span><svg class="spk" id="spi" viewBox="0 0 120 30" preserveAspectRatio="none"></svg></div>
+          </article>
+
+          <!-- Outside Temp & RH -->
+          <article class="g c tout in" style="--i:7;--c:var(--bl)">
+            <div class="tp"><span data-i18n="tempOutTitle">دما و رطوبت بیرون</span><div class="hi" id="hto"></div></div>
+            <div class="rw"><span data-i18n="tempOutLbl">دمای بیرون:</span><span class="bg" style="--c:var(--aq)"><span id="to2">31.2</span> °C</span></div>
+            <div class="pb"><span id="tbo" style="background:linear-gradient(90deg,var(--aq),var(--bl))"></span></div>
+            <div class="rw" style="margin-top:8px"><span data-i18n="rhOutLbl">رطوبت بیرون:</span><span class="bg" style="--c:var(--mu)" id="rho">—</span></div>
+            <div class="spkw"><span data-i18n="last24h">۲۴ ساعت اخیر</span><svg class="spk" id="spo" viewBox="0 0 120 30" preserveAspectRatio="none"></svg></div>
+          </article>
+
+          <!-- Fan Control Card -->
+          <article class="g c fan in" style="--i:8">
+            <div class="f1">
+              <div class="rotor" id="rot">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 12c0-4 1-8 4-8s3 4-1 6M12 12c4 0 8 1 8 4s-4 3-6-1M12 12c0 4-1 8-4 8s-3-4 1-6M12 12c-4 0-8-1-8-4s4-3 6 1"/><circle cx="12" cy="12" r="1.3"/></svg>
+                <span class="air"><i></i><i></i><i></i></span>
+              </div>
+              <div class="fr">
+                <div class="tp" style="margin:0" data-i18n="fanTitle">فن</div>
+                <div class="fbig" id="fbig">—</div>
+                <div class="fst" id="fst"></div>
+              </div>
+              <div class="fseg" id="fseg">
+                <button type="button" data-m="0" data-i18n="fanAuto">خودکار</button>
+                <button type="button" data-m="1" data-i18n="fanManual">دستی</button>
+                <span class="fth"></span>
+              </div>
+            </div>
+            <div id="fa">
+              <label class="pl"><input type="checkbox" id="fas"><span class="pls"></span><span data-i18n="fanAutoSpd">انتخاب خودکار سرعت توسط بویه</span></label>
+              <input type="range" id="frg" min="0" max="100" step="5">
+              <div class="tks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+              <svg class="fcv" id="fcv" viewBox="0 0 280 86" preserveAspectRatio="none" style="direction:ltr"></svg>
+              <div class="fcv-lbls"><span>0°C</span><span>35°C</span><span>70°C</span></div>
+              <p class="nt" data-i18n="fanAutoNote">خودکار: فن فقط از شروع ارسال پیامک تله‌متری تا پایانش کار می‌کند. اگر «انتخاب خودکار» روشن باشد، سرعت از دمای داخلی بویه تعیین می‌شود: تا ۳۵°C حدود ۴۰٪ و از ۶۰°C به بعد ۱۰۰٪.</p>
+            </div>
+            <div id="fm" style="display:none">
+              <div class="lv">
+                <button type="button" data-l="1"><span class="br"><i></i><i></i><i></i></span><span data-i18n="fanLow">کم</span></button>
+                <button type="button" data-l="2"><span class="br"><i></i><i></i><i></i></span><span data-i18n="fanMed">متوسط</span></button>
+                <button type="button" data-l="3"><span class="br"><i></i><i></i><i></i></span><span data-i18n="fanHigh">زیاد</span></button>
+              </div>
+              <button type="button" class="pwr" id="fpw"></button>
+              <p class="nt" data-i18n="fanManNote">در حالت دستی فن دائم روشن می‌ماند تا خاموشش کنید.</p>
+            </div>
+          </article>
+
+          <!-- Buoy Control Card (ALL 5 controls: 4 switches + 5th Instant Telemetry) -->
+          <article class="g c ctl in" id="ctlCard" style="--i:9;--c:var(--bl)">
+            <div class="tp">
+              <span style="display:flex;gap:8px;align-items:center" id="ctt"></span>
+              <div style="display:flex;align-items:center;gap:6px">
+                <button type="button" class="sms-read-inline" id="btnOnlineSmsRead" onclick="readSmsClipboardOrSheet()" title="خواندن پیامک شورت‌کات / فایل">
+                  <span id="icOnlineSmsRead"></span><span data-i18n="fabRead">خواندن SMS</span>
+                </button>
+                <span id="ctlLockBadge" style="display:none;font-size:.7rem;color:var(--am)" data-i18n="hostOnlyTag">فقط میزبان</span>
+              </div>
+            </div>
+            <div class="buoy-off-note" id="buoyOffNotice" style="display:none" data-i18n="buoyOffLockNote">بویه خاموش است — فقط مشاهده داده‌ها و روشن کردن مجدد بویه فعال است.</div>
+
+            <div class="sr is-on" id="srRowSp" style="--c:var(--gr)">
+              <div class="hi" id="ipw"></div>
+              <div class="sl"><b data-i18n="ctlPower">روشن / خاموش بویه</b><small data-i18n="ctlPowerSub">قطع و وصل برق اصلی</small></div>
+              <span class="pd" id="pp"><i></i><span data-i18n="waitAck">منتظر تأیید…</span></span>
+              <button type="button" class="sw on" id="sp" aria-label="روشن/خاموش بویه"></button>
+              <span class="sr-bar" id="bar-sp"><i></i></span>
+            </div>
+
+            <div class="sr is-on" style="--c:var(--am)">
+              <div class="hi" id="ipl"></div>
+              <div class="sl"><b data-i18n="ctlRs485">سوکت RS485</b><small data-i18n="ctlRs485Sub">سنسورها و ماژول‌های جانبی</small></div>
+              <span class="pd" id="pr"><i></i><span data-i18n="waitAck">منتظر تأیید…</span></span>
+              <button type="button" class="sw on" id="sr" aria-label="سوکت RS485"></button>
+              <span class="sr-bar" id="bar-sr"><i></i></span>
+            </div>
+
+            <div class="sr is-on" style="--c:var(--bl)">
+              <div class="hi" id="idp"></div>
+              <div class="sl"><b data-i18n="ctlDisp">نمایشگر بویه</b><small data-i18n="ctlDispSub">صفحه‌ی نمایش روی بدنه</small></div>
+              <span class="pd" id="pd"><i></i><span data-i18n="waitAck">منتظر تأیید…</span></span>
+              <button type="button" class="sw on" id="sd" aria-label="نمایشگر بویه"></button>
+              <span class="sr-bar" id="bar-sd"><i></i></span>
+            </div>
+
+            <div class="sr" style="--c:var(--aq)">
+              <div class="hi" id="iwf"></div>
+              <div class="sl"><b data-i18n="ctlWifi">بخش آفلاین / وای‌فای</b><small data-i18n="ctlWifiSub">داشبورد محلی بدون اینترنت</small></div>
+              <span class="pd" id="pwf"><i></i><span data-i18n="waitAck">منتظر تأیید…</span></span>
+              <button type="button" class="sw" id="swf" aria-label="بخش آفلاین / وای‌فای"></button>
+              <span class="sr-bar" id="bar-swf"><i></i></span>
+            </div>
+
+            <!-- 5th Control Item: Instant Telemetry -->
+            <div class="sr is-on" style="--c:var(--am)">
+              <div class="hi" id="itm"></div>
+              <div class="sl"><b data-i18n="ctlTelem">ارسال آنی تلمتری</b><small data-i18n="ctlTelemSub">همین الان یک تلمتری ذخیره و پیامک شود</small></div>
+              <button type="button" class="sxt-btn" id="btnTelem" onclick="triggerInstantTelem()">
+                <span id="itmSendIc"></span><span id="itmSendTxt" data-i18n="sendBtn">ارسال</span>
+              </button>
+              <span class="sr-bar" id="bar-telem"><i></i></span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ======== SECTION 2: FLEET MANAGEMENT ======== -->
+      <section id="sec-fleet" class="page sec-anim">
+        <div class="g page-card">
+          <div class="page-head">
+            <h2><span class="hi" style="--c:var(--aq)" id="icFleetH"></span><span data-i18n="fleetHeading">بویه‌های کاربر</span></h2>
+            <button type="button" class="btn btn-ok btn-sm" id="btnAddBuoy" onclick="openModal('addBuoyModal')" data-i18n="btnAddBuoy">+ افزودن بویه</button>
+          </div>
+          <p class="note-muted" data-i18n="fleetSub">مجموعه بویه‌های فعال شما در این حساب کاربری. جهت مشاهده یا فعال‌سازی هر بویه، آن را انتخاب کنید.</p>
+          <p class="note-muted" id="fleetLockNote" style="display:none;color:var(--am);margin-top:6px"></p>
+
+          <div class="fleet-grid" id="fleetGrid"></div>
+
+          <button type="button" class="btn btn-pri" style="width:100%;margin-top:18px" onclick="saveFleetSelection()" data-i18n="btnSaveFleet">ذخیره انتخاب بویه</button>
+        </div>
+      </section>
+
+      <!-- ======== SECTION 2b: COMPREHENSIVE BUOY DETAIL ======== -->
+      <section id="sec-buoy-detail" class="page sec-anim">
+        <!-- Filter Bar -->
+        <div class="g" style="padding:16px;margin-bottom:14px">
+          <div class="df-grid">
+            <div class="df-buoy">
+              <label class="df-lbl" for="detailBuoySelect" data-i18n="dSelectBuoy">انتخاب بویه</label>
+              <select class="sel inp-sm" id="detailBuoySelect" onchange="selectDetailBuoy(this.value)"></select>
+            </div>
+            <div class="df-range">
+              <label class="df-lbl" data-i18n="dCalendar">بازه تاریخ</label>
+              <div class="daterange">
+                <button type="button" class="dbox" id="dStartBtn" onclick="toggleCal('start')">—</button>
+                <button type="button" class="dbox" id="dEndBtn" onclick="toggleCal('end')">—</button>
+                <button type="button" class="dlive on" id="dLiveBtn" onclick="resetDetailLive()" title="حالت زنده">⚡</button>
+              </div>
+            </div>
+            <div>
+              <label class="df-lbl" for="dTimeFrom" data-i18n="dTimeFrom">از ساعت</label>
+              <input class="inp inp-sm ltr" id="dTimeFrom" type="time" value="00:00" onchange="onDetailFilterChange()">
+            </div>
+            <div>
+              <label class="df-lbl" for="dTimeTo" data-i18n="dTimeTo">تا ساعت</label>
+              <input class="inp inp-sm ltr" id="dTimeTo" type="time" value="23:59" onchange="onDetailFilterChange()">
+            </div>
+          </div>
+          <div class="cal-pop" id="detailCal" hidden></div>
+        </div>
+
+        <!-- Mission 14-day Timer -->
+        <div class="g" style="padding:16px;margin-bottom:14px;--c:var(--bl)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <h3 style="font-size:.98rem;font-weight:800;display:flex;align-items:center;gap:8px"><span id="icDetMis"></span><span data-i18n="detMisTitle">وضعیت ماموریت (۱۴ روزه)</span></h3>
+            <span class="pill-badge" style="--c:var(--bl)" id="detMisCountdown">—</span>
+          </div>
+          <div class="stat6" id="detMisStats"></div>
+        </div>
+
+        <!-- Power Consumption -->
+        <div class="g" style="padding:16px;margin-bottom:14px;--c:var(--am)" id="pwCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <h3 style="font-size:.98rem;font-weight:800;display:flex;align-items:center;gap:8px"><span id="icDetPw"></span><span data-i18n="pwTitle">توان مصرفی باتری</span></h3>
+            <span class="pill-badge" style="--c:var(--gr)" id="pwBadge">تا روز آخر کافی است</span>
+          </div>
+          <div class="pw-bar"><i id="pwBarFill" style="width:78%"></i></div>
+          <div class="pw-tiles" id="pwTiles"></div>
+          <div id="pwFirstCapBox" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--st);display:none">
+            <label class="df-lbl" for="pwCapInp" data-i18n="pwCapPrompt">ظرفیت باتری بویه (mAh) را یک‌بار وارد کنید</label>
+            <div style="display:flex;gap:8px">
+              <input class="inp inp-sm ltr" id="pwCapInp" type="number" placeholder="5000">
+              <button type="button" class="btn btn-sm btn-pri" onclick="saveDetCap()" data-i18n="pwSave">ذخیرهٔ پارامترها</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Detail Split: Specs + Global All-Charts Excel Bar + Accordion Charts | Sticky Location Map -->
+        <div class="detail-split">
+          <div>
+            <div class="g" style="padding:16px;margin-bottom:12px" id="detHeaderCard"></div>
+            <div class="g det-all-xl-bar" id="detAllExcelBar">
+              <div>
+                <b style="font-size:.86rem;display:block" data-i18n="xlAllTitle">خروجی اکسل جامع همهٔ نمودارها</b>
+                <small class="note-muted" id="xlAllScopeNote" data-i18n="xlAllScope">مطابق بازهٔ تاریخ و ساعت انتخاب‌شده در بالا</small>
+              </div>
+              <button type="button" class="btn btn-sm btn-xl" id="btnXlAll" onclick="exportAllDetailExcel(this)" data-i18n="xlDownloadAll">دانلود اکسل جامع (.xlsx)</button>
+            </div>
+            <div id="detailBoxes"></div>
+            <p class="note-muted" id="detailNote"></p>
+          </div>
+          <aside class="detail-side">
+            <div class="g" style="padding:14px;--c:var(--bl)">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:.95rem;margin-bottom:6px">
+                <span id="icDetLoc" style="color:var(--bl);display:flex"></span>
+                <span data-i18n="dLocTitle">موقعیت جغرافیایی بویه</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:.74rem;color:var(--mu);margin-bottom:6px">
+                <span id="detLocTime">—</span>
+                <button type="button" class="btn-link" id="detClearSel" style="display:none" onclick="clearDetailSample()" data-i18n="dClearSel">پاک کردن انتخاب</button>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+                <b class="ltr" id="detLocCoords" style="font-size:.86rem;color:var(--bl)">—</b>
+                <button type="button" class="cp" onclick="copyText($('detLocCoords').textContent); toastKey('copied')" id="icDetCopy"></button>
+              </div>
+              <div id="detailMap"></div>
+              <p class="note-muted" style="margin-top:8px" id="detLocNote" data-i18n="dLocNote">مسیر نقاط ثبت‌شده و محدودهٔ لنگر روی نقشه نمایش داده می‌شود.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ======== SECTION 3a: SYSTEM SETTINGS (3 TABS) ======== -->
+      <section id="sec-settings" class="page sec-anim">
+        <div class="g page-card narrow">
+          <div class="page-head">
+            <h2><span class="hi" style="--c:var(--am)" id="icSysH"></span><span data-i18n="sysHeading">تنظیمات سیستم و تم</span></h2>
+          </div>
+
+          <div class="tabbar" id="sysTabBar">
+            <button type="button" class="on" onclick="goSysTab(0)" data-i18n="sysTab0">ظاهر و سیستم</button>
+            <button type="button" onclick="goSysTab(1)" data-i18n="sysTab1">اتصال و اشتراک</button>
+            <button type="button" id="sysTabGuestsBtn" onclick="goSysTab(2)" data-i18n="sysTab2">ورود و خروج مهمان‌ها</button>
+          </div>
+
+          <!-- Sys Tab 0: Appearance & Language -->
+          <div class="tpane on" id="sysPane0">
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="themeHeading">تم ظاهری داشبورد</div>
+              <div class="choice-grid">
+                <button type="button" class="choice-btn on" id="btnThmDark" onclick="setTheme('dark')" data-i18n="btnDark">حالت تاریک (Dark)</button>
+                <button type="button" class="choice-btn" id="btnThmLight" onclick="setTheme('light')" data-i18n="btnLight">حالت روشن (Light)</button>
+              </div>
+            </div>
+
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="perfHeading">بهینه‌سازی مصرف</div>
+              <label class="set-row" style="cursor:pointer">
+                <span id="liteStateLbl">مصرف عادی</span>
+                <button type="button" class="sw" id="swLite" onclick="toggleLite()"></button>
+              </label>
+              <p class="note-muted" data-i18n="perfNote">مصرف بهینه همهٔ انیمیشن‌ها، شیشه‌ای/blur و سایه‌های سنگین را خاموش می‌کند تا بیشترین سرعت را داشته باشید.</p>
+            </div>
+
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="langHeading">زبان داشبورد (Language)</div>
+              <select class="sel" id="langSelect" onchange="setLang(this.value)">
+                <option value="fa">فارسی (Persian)</option>
+                <option value="en">English (انگلیسی)</option>
+                <option value="ar">العربية (عربی)</option>
+              </select>
+            </div>
+
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="fxTitle">صدا و ویبره</div>
+              <div class="set-row"><span data-i18n="fxSound">صدای کلیدها و اعلان‌ها</span><button type="button" class="sw on" id="swSound" onclick="toggleSound()"></button></div>
+              <div class="set-row" style="margin-bottom:0"><span data-i18n="fxVibe">ویبره لمسی</span><button type="button" class="sw on" id="swVibe" onclick="toggleVibe()"></button></div>
+            </div>
+
+            <button type="button" class="btn btn-pri" style="width:100%" onclick="toastKey('sysSaved')" data-i18n="saveBtn">ذخیره</button>
+          </div>
+
+          <!-- Sys Tab 1: Connection & Sharing -->
+          <div class="tpane" id="sysPane1">
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="connHeading">حالت اتصال داده (آنلاین / آفلاین)</div>
+              <div class="choice-grid">
+                <button type="button" class="choice-btn" id="btnModeOff" onclick="openModeSheet({source:'settings'})" data-i18n="offlineShort">آفلاین</button>
+                <button type="button" class="choice-btn on" id="btnModeOn" onclick="setConnMode('online')" data-i18n="onlineServer">آنلاین (سرور)</button>
+              </div>
+              <p class="note-muted" style="margin-top:8px" data-i18n="connDesc">آنلاین: اطلاعات از سرور. آفلاین: نزدیک بویه (وای‌فای مستقیم) یا دور از بویه (پیامک آیفون).</p>
+            </div>
+
+            <div class="set-blk">
+              <button type="button" class="btn btn-pri" style="width:100%" onclick="openShareSheet()">
+                <span id="icShareBtn"></span><span data-i18n="shareBtn">اشتراک‌گذاری اپ و داشبورد</span>
+              </button>
+            </div>
+
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="refHeading">کد معرف شما برای دعوت مهمان</div>
+              <div class="ref-box">
+                <div class="ref-code" id="refCodeTxt">—</div>
+                <button type="button" class="btn btn-sm" onclick="copyText($('refCodeTxt').textContent); toastKey('copied')" data-i18n="copyBtn">کپی</button>
+                <button type="button" class="qr-thumb" id="refQrThumb" onclick="openRefQrModal()" title="QR"></button>
+              </div>
+            </div>
+
+            <!-- Local Server Link & Buoy Wi-Fi Info -->
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="llHeading">لینک سرور محلی (آفلاین)</div>
+              <p class="note-muted" data-i18n="llNoteWifiFirst">برای استفاده از سرور محلی، دکمهٔ «بخش آفلاین / وای‌فای» را از صفحهٔ اصلی بزنید تا پیامک روشن‌شدن وای‌فای به بویه ارسال شود، سپس به شبکهٔ زیر وصل شوید:</p>
+              <div class="ll-card">
+                <b style="font-size:.82rem" data-i18n="llWifiJoin">اتصال به وای‌فای بویه</b>
+                <div class="ll-qr" id="wifiQrBox" onclick="zoomQr('WIFI:T:WPA;S:SAYRA-Buoy;P:SAYRA-1405;;','SAYRA-Buoy')"></div>
+                <div style="font-size:.76rem"><span data-i18n="wifiSsid">نام وای‌فای:</span> <code class="ltr">SAYRA-Buoy</code></div>
+                <div style="font-size:.76rem;display:flex;align-items:center;gap:6px"><span data-i18n="wifiPass">رمز:</span> <code class="ltr">SAYRA-1405</code><button type="button" class="btn btn-sm" onclick="copyText('SAYRA-1405'); toastKey('copied')" data-i18n="copyBtn">کپی</button></div>
+              </div>
+            </div>
+
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="pushTitle">اعلان هشدار (حتی وقتی برنامه بسته است)</div>
+              <p class="note-muted" id="pushStatTxt" data-i18n="pushStat">وضعیت: آماده برای فعال‌سازی در PWA آیفون</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button type="button" class="btn btn-sm btn-ok" id="btnPushEnable" onclick="enablePushNotifications()" data-i18n="pushEnable">فعال‌سازی اعلان</button>
+                <button type="button" class="btn btn-sm btn-warn" id="btnPushTest" onclick="sendTestPushNotification()" data-i18n="pushTest">ارسال اعلان آزمایشی</button>
+              </div>
+              <p class="note-muted" style="margin-top:8px" data-i18n="pushNote">در صورت فعال‌بودن، هنگام نشتی آب یا باتری زیر ۶ ولت یا دریافت پیامک جدید، گوشی حتی خارج از برنامه اعلان و زنگ می‌دهد. در آیفون ابتدا سایت را با Add to Home Screen نصب کنید.</p>
+            </div>
+
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="secTitle">امنیت و رمزهای حساب</div>
+              <p class="note-muted" data-i18n="secNote">رمز امنیتی بخش‌ها از رمز عبور ورود (لاگین) جداست؛ هر دو را می‌توانید مستقل تغییر دهید.</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button type="button" class="btn btn-sm btn-warn" onclick="openMailResetSecModal()" data-i18n="secChangeBtn">تغییر رمز امنیتی</button>
+                <button type="button" class="btn btn-sm" onclick="openChangeLoginPassModal()" data-i18n="loginPassChangeBtn">تغییر رمز عبور ورود</button>
+              </div>
+            </div>
+
+            <div class="set-blk" style="margin-bottom:0">
+              <div class="set-ttl" data-i18n="cloudTitle">وضعیت اتصال به سرور ابری</div>
+              <div style="display:flex;align-items:center;gap:8px;font-size:.84rem;font-weight:700;color:var(--gr)" id="cloudSyncRow">
+                <i class="led" id="cloudSyncLed" style="--c:var(--gr)"></i><span id="cloudSyncTxt" data-i18n="cloudOk">متصل به سرور ابری (همگام‌سازی خودکار فعال)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sys Tab 2: Guests Log (Protected by Unified Security PIN) -->
+          <div class="tpane" id="sysPane2">
+            <div class="pbc" id="guestsProtected">
+              <button type="button" class="btn btn-sm pbc-relock" onclick="lockSecArea('guests')" data-i18n="relockBtn">قفل مجدد بخش</button>
+              <div class="pbc-in">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+                  <b data-i18n="guestsLogTitle">گزارش ورود و خروج مهمان‌ها</b>
+                  <div style="display:flex;gap:6px">
+                    <button type="button" class="btn btn-sm" onclick="loadGuestSessions(true)" data-i18n="refreshBtn">به‌روزرسانی</button>
+                    <button type="button" class="btn btn-sm btn-xl" id="btnExportGuestsXl" onclick="exportGuestExcel()" data-i18n="xlDownloadSimple">دانلود اکسل</button>
+                  </div>
+                </div>
+                <div class="gs-wrap">
+                  <table class="gs-tbl">
+                    <thead><tr><th data-i18n="gsName">نام مهمان</th><th data-i18n="gsIn">ورود</th><th data-i18n="gsOut">خروج</th><th data-i18n="gsDur">مدت</th></tr></thead>
+                    <tbody id="guestTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+              <button type="button" class="pbc-lock" onclick="unlockSecArea('guests')">
+                <div class="hi" id="icLockGuests"></div>
+                <b style="font-size:1rem" data-i18n="lockTitle">بخش قفل‌شده با رمز امنیتی</b>
+                <small style="color:var(--mu)" data-i18n="guestsLockSub">برای مشاهدهٔ سابقه ورود و خروج مهمان‌ها، رمز امنیتی را وارد کنید.</small>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======== SECTION 3b: BUOY SETTINGS (with Protected Blur Lock + Anchor) ======== -->
+      <section id="sec-buoy-settings" class="page sec-anim">
+        <div class="g page-card narrow">
+          <div class="page-head">
+            <h2><span class="hi" style="--c:var(--am)" id="icBsH"></span><span data-i18n="bsHeading">تنظیمات بویه‌ها</span></h2>
+          </div>
+
+          <div class="pbc" id="bsProtected">
+            <button type="button" class="btn btn-sm pbc-relock" onclick="lockSecArea('buoy')" data-i18n="relockBtn">قفل مجدد بخش تنظیمات</button>
+            <div class="pbc-in" id="bsInnerBox">
+              <div class="buoy-off-note" id="bsBuoyOffNotice" style="display:none;margin-bottom:12px" data-i18n="buoyOffLockNote">بویه خاموش است — فقط مشاهده داده‌ها و روشن کردن مجدد بویه فعال است.</div>
+              <!-- Anchor Setup Entry -->
+              <button type="button" class="anc-entry" onclick="showSection('anchor-setup')">
+                <span class="hi" style="--c:var(--bl)" id="icAncEnt"></span>
+                <span class="et"><b data-i18n="ancTitle">نصب و راه‌اندازی لنگرها</b><small data-i18n="ancSub">ثبت و تنظیم لنگرهای بویه</small></span>
+                <span id="icAncChev"></span>
+              </button>
+
+              <!-- Buoy Specs + Battery Capacity -->
+              <div class="set-blk">
+                <div class="set-ttl" data-i18n="bsSpecsTitle">مشخصات بویه</div>
+                <label class="df-lbl" for="bsBuoySelect" data-i18n="bsBuoy">بویه</label>
+                <select class="sel inp-sm" id="bsBuoySelect" style="margin-bottom:10px" onchange="loadBuoySettingsForm()"></select>
+                <div class="set-grid3">
+                  <div><label class="df-lbl" data-i18n="bsRobotW">وزن ربات (کیلوگرم)</label><input class="inp inp-sm ltr" id="bsRobotW" type="number"></div>
+                  <div><label class="df-lbl" data-i18n="bsAnchorLen">طول لنگر (متر)</label><input class="inp inp-sm ltr" id="bsAncLen" type="number"></div>
+                  <div><label class="df-lbl" data-i18n="bsAnchorW">وزن لنگر (کیلوگرم)</label><input class="inp inp-sm ltr" id="bsAncW" type="number"></div>
+                </div>
+                <div style="margin-top:10px">
+                  <label class="df-lbl" data-i18n="pwCapacity">ظرفیت باتری (mAh)</label>
+                  <div style="display:flex;gap:8px">
+                    <input class="inp inp-sm ltr" id="bsBatCap" type="number" disabled value="5000">
+                    <button type="button" class="btn btn-sm" id="bsBatBtn" onclick="toggleBsBatCap()" data-i18n="editBtn">ویرایش</button>
+                  </div>
+                  <p class="note-muted" style="margin-top:4px" data-i18n="bsCapNote">فقط از همین‌جا قابل ویرایش است.</p>
+                </div>
+              </div>
+
+              <!-- Mission -->
+              <div class="set-blk">
+                <div class="set-ttl" data-i18n="msTitle">ماموریت</div>
+                <div class="set-row">
+                  <span data-i18n="msToggle">انجام ماموریت</span>
+                  <button type="button" class="sw on" id="swMission" onclick="askMissionToggle()"></button>
+                </div>
+                <div class="set-grid2">
+                  <div><label class="df-lbl" data-i18n="msStart">تاریخ و ساعت شروع</label><input class="inp inp-sm ltr" id="msStart" type="datetime-local" onchange="confirmMissionDateChange('msStart')"></div>
+                  <div><label class="df-lbl" data-i18n="msEnd">تاریخ و ساعت پایان</label><input class="inp inp-sm ltr" id="msEnd" type="datetime-local" onchange="confirmMissionDateChange('msEnd')"></div>
+                </div>
+              </div>
+
+              <!-- SMS Interval -->
+              <div class="set-blk">
+                <div class="set-ttl" data-i18n="intTitle">بازه ارسال پیامک دوره‌ای به ساحل</div>
+                <div class="set-grid3">
+                  <div><label class="df-lbl" data-i18n="intH">ساعت</label><input class="inp inp-sm ltr" id="intH" type="number" value="0" oninput="updIntPreview()" onchange="confirmIntervalChange()"></div>
+                  <div><label class="df-lbl" data-i18n="intM">دقیقه</label><input class="inp inp-sm ltr" id="intM" type="number" value="15" oninput="updIntPreview()" onchange="confirmIntervalChange()"></div>
+                  <div><label class="df-lbl" data-i18n="intS">ثانیه</label><input class="inp inp-sm ltr" id="intS" type="number" value="0" oninput="updIntPreview()" onchange="confirmIntervalChange()"></div>
+                </div>
+                <p class="note-muted" style="margin-top:6px" id="intPreview">هر ۱۵ دقیقه یک‌بار پیامک ارسال می‌شود.</p>
+              </div>
+
+              <!-- Recipients -->
+              <div class="set-blk">
+                <div class="set-ttl" data-i18n="phonesTitle">شماره‌های گیرنده گزارش پیامکی از بویه</div>
+                <div id="phoneRows"></div>
+                <p class="note-muted" style="margin-bottom:8px" data-i18n="phonesNote">بویه برای همه شماره‌های ثبت‌شده پیامک می‌فرستد؛ شماره ستاره‌دار «واسط اصلی» است.</p>
+                <button type="button" class="btn btn-sm" onclick="addPhoneRow()" data-i18n="addPhoneBtn">+ افزودن شماره</button>
+              </div>
+
+              <button type="button" class="btn btn-pri" id="btnSaveBsForm" style="width:100%" onclick="saveBuoySettingsForm()" data-i18n="saveBtn">ذخیره</button>
+            </div>
+
+            <button type="button" class="pbc-lock" onclick="unlockSecArea('buoy')">
+              <div class="hi" id="icLockBig"></div>
+              <b style="font-size:1rem" data-i18n="lockTitle">بخش قفل‌شده با رمز امنیتی</b>
+              <small style="color:var(--mu)" data-i18n="lockSub">هر بار با ورود به این صفحه، برای مشاهده و تغییر تنظیمات رمز امنیتی را وارد کنید.</small>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======== SECTION 3b-sub: ANCHOR SETUP ======== -->
+      <section id="sec-anchor" class="page sec-anim">
+        <div class="g page-card narrow">
+          <div class="page-head">
+            <h2><span class="hi" style="--c:var(--aq)" id="icAncPage"></span><span data-i18n="ancTitle">نصب و راه‌اندازی لنگرها</span></h2>
+            <button type="button" class="btn btn-sm" onclick="showSection('buoy-settings')" data-i18n="backBtn">بازگشت</button>
+          </div>
+          <div class="anc-empty">
+            <div class="anc-orb" id="icAncOrb"></div>
+            <b style="font-size:1.1rem;color:var(--aq)" data-i18n="dSoon">به‌زودی</b>
+            <p class="note-muted" data-i18n="ancSoonNote">این بخش در به‌روزرسانی بعدی کامل می‌شود.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======== SECTION 3c: iPhone SMS & SHORTCUT (PWA iOS ONLY) ======== -->
+      <section id="sec-relay-settings" class="page sec-anim">
+        <div class="g page-card narrow">
+          <div class="page-head">
+            <h2><span class="hi" style="--c:var(--bl)" id="icSmsH"></span><span data-i18n="smsHeading">پیامک و شورت‌کات آیفون (PWA)</span></h2>
+          </div>
+
+          <div class="tabbar" id="smsTabBar">
+            <button type="button" class="on" onclick="goSmsTab(0)" data-i18n="smsTab0">شورت‌کات و اتصال پیامک</button>
+            <button type="button" onclick="goSmsTab(1)" data-i18n="smsTab1">تاریخچهٔ پیامک‌ها</button>
+          </div>
+
+          <div class="tpane on" id="smsPane0">
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="smsScTitle">ساخت / نصب خودکار شورت‌کات در آیفون</div>
+              <p class="note-muted" style="margin-bottom:12px" data-i18n="smsScDesc">با یک شورت‌کات، آیفون پیامک همهٔ بویه‌ها (۱ تا ۱۰۰+ بویه با سیم‌کارت‌های مختلف) را هم در حالت آفلاین و هم آنلاین تشخیص می‌دهد و مستقیم وارد داشبورد می‌کند.</p>
+              <button type="button" class="btn btn-pri" style="width:100%;margin-bottom:8px" onclick="openShortcutInstaller()" data-i18n="smsScInstallBtn">۱) نصب شورت‌کات SAYRA-SMS در اپ Shortcuts</button>
+              <button type="button" class="btn btn-sm btn-warn" style="width:100%" onclick="openIosWizardModal()" data-i18n="smsWizBtn">باز کردن راهنمای تمام‌صفحه آیفون</button>
+            </div>
+
+            <div class="set-blk">
+              <div class="set-ttl" data-i18n="smsOnceTitle">۲) ساخت دستی Automation در آیفون (فیلم آموزشی گام‌به‌گام)</div>
+              <p class="note-muted" style="margin-bottom:10px" data-i18n="smsPart2Note">توجه: با زدن دکمهٔ نصب بالا فقط خود شورت‌کات SAYRA-SMS در آیفون باز و نصب می‌شود؛ بخش دوم یعنی اتصال خودکار پیامک (Automation) به دلیل محدودیت iOS توسط اپل خودکار اضافه نمی‌شود و باید طبق فیلم آموزشی زیر یک‌بار دستی وارد گردد:</p>
+              <div id="smsInlineFilm"></div>
+              <button type="button" class="btn btn-sm btn-pri" style="width:100%;margin:10px 0" onclick="copyKeywordAndOpenShortcuts()" data-i18n="smsOpenAutoBtn">کپی RAYKA: و باز کردن اپ Shortcuts آیفون</button>
+              <ol class="note-muted" style="padding-inline-start:18px;line-height:1.85" id="smsStepsList"></ol>
+            </div>
+
+            <!-- Blurred Security-PIN Protected URL & Private Relay Key -->
+            <div class="pbc" id="smsSecretsProtected">
+              <button type="button" class="btn btn-sm pbc-relock" onclick="lockSecArea('smsSecrets')" data-i18n="relockBtn">قفل مجدد بخش</button>
+              <div class="pbc-in">
+                <div class="set-blk" style="margin-bottom:0">
+                  <div class="set-ttl" data-i18n="smsSecTitle">آدرس سرور و کلید خصوصی شورت‌کات (محرمانه)</div>
+                  <p class="note-muted" style="margin-bottom:10px" data-i18n="smsSecDesc">این دو مقدار اختصاصی حساب شماست و باید داخل شورت‌کات آیفون قرار بگیرد تا فقط پیامک‌های حساب شما پذیرفته شود:</p>
+
+                  <label class="df-lbl" data-i18n="smsUrlLbl">آدرس گیرنده سرور (Webhook URL)</label>
+                  <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+                    <div class="ref-code" id="smsWebhookUrl" style="font-size:.72rem">https://gyjynftzwdcfjjgyuetr.supabase.co/functions/v1/ingest-buoy-sms</div>
+                    <button type="button" class="btn btn-sm" onclick="copyText($('smsWebhookUrl').textContent); toastKey('copied')" data-i18n="copyBtn">کپی</button>
+                  </div>
+
+                  <label class="df-lbl" data-i18n="smsKeyLbl">کلید خصوصی کاربر (هدر X-Relay-Key)</label>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                    <div class="ref-code" id="smsRelayKeyTxt" style="font-size:.76rem">—</div>
+                    <button type="button" class="btn btn-sm" onclick="copyText($('smsRelayKeyTxt').textContent); toastKey('copied')" data-i18n="copyBtn">کپی</button>
+                    <button type="button" class="btn btn-sm btn-warn" onclick="rotateRelayKey()" data-i18n="rkRotate">ساخت کلید جدید</button>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="pbc-lock" onclick="unlockSecArea('smsSecrets')">
+                <div class="hi" id="icLockSms"></div>
+                <b style="font-size:1rem" data-i18n="lockTitle">بخش قفل‌شده با رمز امنیتی</b>
+                <small style="color:var(--mu)" data-i18n="smsSecLockSub">برای مشاهده و کپی آدرس URL سرور و کلید خصوصی شورت‌کات، رمز امنیتی را وارد کنید.</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="tpane" id="smsPane1">
+            <!-- Blurred Security-PIN Protected SMS History -->
+            <div class="pbc" id="smsHistoryProtected">
+              <button type="button" class="btn btn-sm pbc-relock" onclick="lockSecArea('smsHistory')" data-i18n="relockBtn">قفل مجدد بخش</button>
+              <div class="pbc-in">
+                <div class="set-blk">
+                  <div class="set-ttl" data-i18n="smsOutTitle">پیامک‌های ارسالی به بویه</div>
+                  <div id="smsOutboxList"></div>
+                </div>
+                <div class="set-blk">
+                  <div class="set-ttl" data-i18n="smsInTitle">پیامک‌های دریافتی از بویه</div>
+                  <div id="smsInboxList"></div>
+                </div>
+                <button type="button" class="btn btn-sm btn-dng" onclick="clearSmsHistory()" data-i18n="smsClearBtn">پاک کردن تاریخچه</button>
+              </div>
+              <button type="button" class="pbc-lock" onclick="unlockSecArea('smsHistory')">
+                <div class="hi" id="icLockSmsHist"></div>
+                <b style="font-size:1rem" data-i18n="lockTitle">بخش قفل‌شده با رمز امنیتی</b>
+                <small style="color:var(--mu)" data-i18n="smsHistLockSub">برای مشاهدهٔ تاریخچهٔ پیامک‌های ارسالی و دریافتی بویه، رمز امنیتی را وارد کنید.</small>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======== SECTION 4: SUPPORT ======== -->
+      <section id="sec-support" class="page sec-anim">
+        <div class="g page-card narrow">
+          <div class="page-head">
+            <h2><span class="hi" style="--c:var(--aq)" id="icSupH"></span><span data-i18n="supHeading">پشتیبانی</span></h2>
+          </div>
+          <div class="sup-list" id="supportList"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ======================== MODALS & BOTTOM SHEETS ======================== -->
+  <!-- Confirm Modal -->
+  <div class="md" id="md"><div class="md-box sm">
+    <div class="hi" style="width:54px;height:54px;border-radius:18px;margin:0 auto 10px;--c:var(--am)" id="mdIc"></div>
+    <h4 style="margin-bottom:6px" data-i18n="confirmTitle">تایید عملیات</h4>
+    <p class="note-muted" id="mm" style="margin-bottom:14px"></p>
+    <div class="md-acts" id="mdActs"></div>
+  </div></div>
+
+  <!-- Generic Form / Info Modal -->
+  <div class="md" id="genMd"><div class="md-box" id="genMdBox"></div></div>
+
+  <!-- Offline / Connection Mode Bottom Sheet (#sxms) -->
+  <div class="sheet" id="sxms">
+    <div class="bk" onclick="closeModeSheet()"></div>
+    <div class="pn" role="dialog" aria-label="حالت اتصال" id="sxmsPn"></div>
+  </div>
+
+  <!-- Multi-step Share Wizard Bottom Sheet (#sxsh) -->
+  <div class="sheet" id="sxsh">
+    <div class="bk" onclick="closeShareSheet()"></div>
+    <div class="pn" role="dialog" aria-label="اشتراک‌گذاری" id="sxshPn"></div>
+  </div>
+
+  <!-- Emergency Full-Screen Alert Overlay -->
+  <div class="alo" id="alo">
+    <div class="alb">
+      <div class="alh"><span id="alic"></span><span id="alt"></span></div>
+      <div id="all"></div>
+      <button type="button" class="ack" id="ack" data-i18n="ackBtn">دیدم؛ توقف هشدار</button>
+    </div>
+  </div>
+
+  <!-- Real Camera QR Scanner Overlay -->
+  <div class="md" id="qrScanMd"><div class="md-box sm">
+    <div class="md-head"><h4 data-i18n="scanTitle">اسکن QR میزبان</h4><button type="button" class="ib" onclick="stopQrScanner()" style="width:32px;height:32px">✕</button></div>
+    <div class="qr-cam-box"><video id="qrScanVideo" autoplay playsinline muted></video></div>
+    <p class="note-muted" id="qrScanMsg" style="margin-bottom:10px" data-i18n="scanSearching">دوربین را روی QR میزبان بگیرید...</p>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+      <label class="btn btn-sm" style="cursor:pointer">
+        <span data-i18n="scanPickImg">انتخاب تصویر QR از گالری</span>
+        <input type="file" id="qrImgInp" accept="image/*" style="display:none" onchange="decodeQrFromFile(this)">
+      </label>
+      <button type="button" class="btn btn-sm btn-dng" onclick="stopQrScanner()" data-i18n="closeBtn">بستن</button>
+    </div>
+  </div></div>
+
+  <!-- Chunked Script Loader (every transfer <= 38KB for reliable mobile/Cloudflare loading) -->
+  <script data-cfasync="false" src="skin/sayra-horizon.js?v=5.2.https2"></script>
+  <script data-cfasync="false" src="sayra-boot.js?v=5.2.https2"></script>
+  <script data-cfasync="false">
+    setTimeout(function () {
+      if (typeof window.selectRole === 'function' || navigator.onLine === false) return;
+      try {
+        if (sessionStorage.getItem('sx_retry')) return;
+        sessionStorage.setItem('sx_retry', '1');
+        var jobs = [];
+        if (window.caches && caches.keys) {
+          jobs.push(caches.keys().then(function (ks) {
+            return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+          }));
+        }
+        if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+          jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+            return Promise.all(rs.map(function (r) { return r.unregister(); }));
+          }));
+        }
+        Promise.all(jobs).then(function () { location.reload(); }, function () { location.reload(); });
+      } catch (e) {}
+    }, 15000);
+  </script>
+</body>
+</html>

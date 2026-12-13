@@ -1,0 +1,35 @@
+{
+  "short_name": "SAYRA PWA",
+  "name": "SAYRA Fleet & Marine Buoy Control System",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    }
+  ],
+  "start_url": "./",
+  "scope": "./",
+  "background_color": "#06121b",
+  "theme_color": "#06121b",
+  "display": "standalone",
+  "orientation": "portrait",
+  "media_overrides": {
+    "(prefers-color-scheme: dark)": {
+      "theme_color": "#06121b",
+      "background_color": "#06121b",
+      "icons": [
+        {
+          "src": "./icon-192-dark.png",
+          "type": "image/png",
+          "sizes": "192x192",
+          "purpose": "any"
+        }
+      ]
+    }
+  },
+  "id": "./",
+  "lang": "fa",
+  "dir": "rtl"
+}
