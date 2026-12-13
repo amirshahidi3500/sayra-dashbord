@@ -1,0 +1,531 @@
+ + '>' + (P[k] || P.info) + '</svg>';
+  };
+
+  /* ---------------- Live Fleet Model & Persistence ---------------- */
+  function makeEmptyBuoy(row) {
+    var m = (row && row.meta && typeof row.meta === 'object') ? row.meta : {};
+    var id = (row && row.id) ? row.id : 'RAYKA-00';
+    var nm = (row && row.name) ? row.name : id;
+    var pl = (row && row.location_name && row.location_name !== '—') ? row.location_name : '';
+    var ms = m.missionStart || new Date().toISOString().slice(0, 16);
+    var me = m.missionEnd || new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 16);
+    var recips = Array.isArray(m.recipients) && m.recipients.length ? m.recipients.slice() : ((row && row.relay_phone) ? [row.relay_phone] : []);
+    return {
+      id: id,
+      part: String(id).split('-').pop(),
+      ownerId: (row && row.owner_id) || '',
+      name: nm,
+      place: pl,
+      sim: (row && row.sim_number) || m.buoySim || '',
+      relay: (row && row.relay_phone) || m.relayPhone || '',
+      soc: null,
+      vbat: null,
+      curr: null,
+      ti: null,
+      to: null,
+      rh: null,
+      rssi: null,
+      sat: 0,
+      spd: '—',
+      roll: m.roll != null ? Number(m.roll) : null,
+      pitch: m.pitch != null ? Number(m.pitch) : null,
+      yaw: m.yaw != null ? Number(m.yaw) : null,
+      lat: (row && row.lat && row.lon && (row.lat !== 0 || row.lon !== 0)) ? row.lat : null,
+      lon: (row && row.lat && row.lon && (row.lat !== 0 || row.lon !== 0)) ? row.lon : null,
+      gsm: 0,
+      gps: 0,
+      hasData: !!(m.status === 'has_data'),
+      lastUpdate: null,
+      lastTelTs: 0,
+      msStart: ms,
+      msEnd: me,
+      day: calcMissionDay(ms, me),
+      pairStatus: (row && row.pair_status) || 'connected',
+      pairError: (row && row.pair_error) || null,
+      robotW: m.robotWeightKg != null ? m.robotWeightKg : null,
+      ancLen: m.anchorLengthM != null ? m.anchorLengthM : null,
+      ancW: m.anchorWeightKg != null ? m.anchorWeightKg : null,
+      batCap: m.powerCapacityMah != null ? m.powerCapacityMah : null,
+      powerPerSendMah: m.powerPerSendMah != null ? m.powerPerSendMah : 3,
+      powerStandbyMa: m.powerStandbyMa != null ? m.powerStandbyMa : 0,
+      powerStartAt: m.powerStartAt || null,
+      missionOn: m.missionOn !== false,
+      intervalSec: m.intervalSeconds || 900,
+      recipients: recips,
+      mainIdx: m.mainIdx || 0,
+      sw: {
+        sp: typeof m.robot === 'boolean' ? m.robot : true,
+        sr: typeof m.rs485 === 'boolean' ? m.rs485 : true,
+        sd: typeof m.display === 'boolean' ? m.display : true,
+        swf: typeof m.wifi === 'boolean' ? m.wifi : false
+      },
+      fan: (m.fan && typeof m.fan === 'object') ? Object.assign({ m: 0, a: 1, p: 60, l: 2, on: 0 }, m.fan) : { m: 0, a: 1, p: 60, l: 2, on: 0 },
+      meta: m
+    };
+  }
+
+  function calcMissionDay(msIso, meIso) {
+    var s = msIso ? Date.parse(msIso) : Date.now();
+    var e = meIso ? Date.parse(meIso) : (s + 14 * 864e5);
+    if (!isFinite(s) || !isFinite(e) || e <= s) return 0;
+    var pct = Math.max(0, Math.min(1, (Date.now() - s) / (e - s)));
+    return Math.round(pct * 14);
+  }
+
+  var buoys = (S.loadOfflineSnapshot && S.loadOfflineSnapshot().buoys && S.loadOfflineSnapshot().buoys.length)
+    ? S.loadOfflineSnapshot().buoys.map(function (b) { return Object.assign(makeEmptyBuoy({ id: b.id, name: b.name, location_name: b.place, sim_number: b.sim, relay_phone: b.relay, pair_status: b.pairStatus, meta: b.meta || {} }), b); })
+    : [];
+  if (buoys.length) {
+    activeBuoyId = buoys[0].id; pendingBuoyId = buoys[0].id; detailBuoyId = buoys[0].id;
+  }
+
+  function bName(b) { return (b && (b.name || (b.names && (b.names[lang] || b.names.fa)) || b.id)) || '—'; }
+  function bPlace(b) { return (b && (b.place || (b.places && (b.places[lang] || b.places.fa)))) || '—'; }
+
+  var guestLog = (S.loadOfflineSnapshot && Array.isArray(S.loadOfflineSnapshot().guests)) ? S.loadOfflineSnapshot().guests : [];
+
+  function fmtSmsTs(ts) {
+    if (!ts) return '—';
+    if (typeof ts === 'string' && !/^\d+$/.test(ts)) return ts;
+    var d = new Date(Number(ts));
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString(dateLocale()) + ' ' + d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+  }
+  var smsOutbox = S.getOutbox ? S.getOutbox() : [];
+  var smsInbox = S.getInbox ? S.getInbox() : [];
+
+  function curB() { return buoys.find(function (b) { return b.id === activeBuoyId; }) || buoys[0] || null; }
+  function detB() { return buoys.find(function (b) { return b.id === detailBuoyId; }) || curB(); }
+  function persistBuoySnapshot() {
+    if (!S.saveOfflineSnapshot) return;
+    S.saveOfflineSnapshot({ buoys: buoys, guests: guestLog, ownerUid: currentUser ? (currentUser.hostUid || currentUser.uid) : '' });
+  }
+
+  /* Battery Color Progression (0%: Black -> Red -> Orange -> Yellow -> Green: 100%) */
+  function socToColor(soc) {
+    if (soc === null || soc === undefined || Number.isNaN(Number(soc))) return '#64748b';
+    var stops = [
+      { t: 0, c: [17, 17, 17] },
+      { t: 8, c: [120, 24, 24] },
+      { t: 20, c: [239, 68, 68] },
+      { t: 42, c: [249, 115, 22] },
+      { t: 65, c: [234, 179, 8] },
+      { t: 82, c: [132, 204, 22] },
+      { t: 100, c: [16, 185, 129] }
+    ];
+    var cl = Math.max(0, Math.min(100, Number(soc)));
+    var lo = stops[0], hi = stops[stops.length - 1];
+    for (var i = 0; i < stops.length - 1; i++) {
+      if (cl >= stops[i].t && cl <= stops[i + 1].t) { lo = stops[i]; hi = stops[i + 1]; break; }
+    }
+    var ratio = (cl - lo.t) / ((hi.t - lo.t) || 1);
+    var rgb = lo.c.map(function (v, idx) { return Math.round(v + (hi.c[idx] - v) * ratio); });
+    return 'rgb(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ')';
+  }
+
+  /* ---------------- Audio, Haptic & Toasts ---------------- */
+  function tone(f, d, g, force) {
+    if (!sound && !force) return;
+    try {
+      au = au || new (window.AudioContext || window.webkitAudioContext)();
+      if (au.state === 'suspended') au.resume();
+      var o = au.createOscillator(), a = au.createGain(), n = au.currentTime;
+      o.type = 'sine'; o.frequency.value = f;
+      a.gain.setValueAtTime(0, n); a.gain.linearRampToValueAtTime(g || 0.05, n + 0.02);
+      a.gain.exponentialRampToValueAtTime(0.0001, n + (d || 0.22));
+      o.connect(a); a.connect(au.destination); o.start(n); o.stop(n + (d || 0.22) + 0.04);
+    } catch (e) {}
+  }
+  function isIOS() {
+    return /iP(hone|ad|od)/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  var iosHapticLbl = null;
+  function iosTap() {
+    try {
+      if (!iosHapticLbl) {
+        iosHapticLbl = document.createElement('label');
+        iosHapticLbl.setAttribute('aria-hidden', 'true');
+        iosHapticLbl.style.cssText = 'position:fixed;left:-120px;top:-120px;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden';
+        var sw = document.createElement('input');
+        sw.type = 'checkbox'; sw.setAttribute('switch', ''); sw.tabIndex = -1; sw.setAttribute('aria-hidden', 'true');
+        iosHapticLbl.addEventListener('click', function (ev) { ev.stopPropagation(); }, false);
+        sw.addEventListener('click', function (ev) { ev.stopPropagation(); }, false);
+        iosHapticLbl.appendChild(sw);
+        document.body.appendChild(iosHapticLbl);
+      }
+      iosHapticLbl.click();
+      return true;
+    } catch (e) { return false; }
+  }
+  function haptic(pattern) {
+    if (!vibe) return false;
+    try { if (typeof navigator.vibrate === 'function' && !isIOS()) { navigator.vibrate(pattern || 15); return true; } } catch (e) {}
+    if (isIOS()) {
+      var n = Array.isArray(pattern) ? Math.min(3, Math.ceil(pattern.length / 2)) : 1;
+      iosTap();
+      if (n > 1) setTimeout(iosTap, 90);
+      if (n > 2) setTimeout(iosTap, 190);
+      return true;
+    }
+    return false;
+  }
+  window.triggerHaptic = haptic;
+
+  window.toast = function (m, t) {
+    var c = $('ts'), e = document.createElement('div');
+    e.className = 'nt2 ' + (t || 'ok');
+    e.innerHTML = '<div class="hi">' + I(t === 'err' ? 'tri' : t === 'info' ? 'info' : 'chk') + '</div><span>' + esc(m) + '</span>';
+    c.prepend(e);
+    requestAnimationFrame(function () { e.classList.add('s'); });
+    tone(t === 'err' ? 330 : 760, 0.26);
+    if (t !== 'err') setTimeout(function () { tone(1140, 0.34); }, 90);
+    var rm = function () { e.classList.remove('s'); setTimeout(function () { e.remove(); }, 420); };
+    e.onclick = rm; setTimeout(rm, 3200);
+    while (c.children.length > 2) c.lastChild.remove();
+  };
+  window.toastKey = function (k, kind, vars) { toast(T(k, vars), kind); };
+  window.copyText = function (txt) { try { if (navigator.clipboard) navigator.clipboard.writeText(txt); } catch (e) {} };
+
+  /* ---------------- Theme, Language & Power Saving ---------------- */
+  function syncThemeUI() {
+    var isDark = theme === 'dark';
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-bs-theme', theme);
+    if ($('authThemeBtn')) $('authThemeBtn').innerHTML = I(isDark ? 'sun' : 'moon', 15) + ' <span>' + T(isDark ? 'themeLightBtn' : 'themeDarkBtn') + '</span>';
+    if ($('thm')) $('thm').innerHTML = I(isDark ? 'sun' : 'moon', 15) + ' <span>' + T(isDark ? 'themeLightBtn' : 'themeDarkBtn') + '</span>';
+    if ($('snd')) $('snd').innerHTML = I(sound ? 'on' : 'off', 15) + ' <span>' + T(sound ? 'soundOnBtn' : 'soundOffBtn') + '</span>';
+    if ($('btnThmDark')) $('btnThmDark').classList.toggle('on', isDark);
+    if ($('btnThmLight')) $('btnThmLight').classList.toggle('on', !isDark);
+    if ($('liteStateLbl')) $('liteStateLbl').textContent = T(lite ? 'perfLite' : 'perfNormal');
+  }
+  window.setTheme = function (t) {
+    theme = t; syncThemeUI(); tone(t === 'dark' ? 440 : 840, 0.16);
+    if (curSection === 'buoy-detail') { seriesCache.key = ''; renderDetailAll(); }
+  };
+  window.toggleSound = function () { sound = !sound; if ($('swSound')) $('swSound').classList.toggle('on', sound); syncThemeUI(); tone(700, 0.14); };
+  window.toggleVibe = function () { vibe = !vibe; if ($('swVibe')) $('swVibe').classList.toggle('on', vibe); haptic(25); };
+  window.toggleLite = function () {
+    lite = !lite;
+    document.body.classList.toggle('sx-lite', lite);
+    if ($('swLite')) $('swLite').classList.toggle('on', lite);
+    syncThemeUI();
+    toastKey(lite ? 'liteOn' : 'liteOff', 'info');
+  };
+
+  window.setLang = function (l) {
+    lang = I18N[l] ? l : 'fa';
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
+    document.title = T('pageTitle');
+    if ($('langSelect')) $('langSelect').value = lang;
+    [].forEach.call(document.querySelectorAll('[data-i18n]'), function (el) {
+      el.textContent = T(el.getAttribute('data-i18n'));
+    });
+    [].forEach.call(document.querySelectorAll('[data-i18n-ph]'), function (el) {
+      el.placeholder = T(el.getAttribute('data-i18n-ph'));
+    });
+    mountIcons();
+    syncThemeUI();
+    [].forEach.call(document.querySelectorAll('.fan .hp'), function (b) { b.innerHTML = T('helpBtn'); });
+    if ($('oc')) { $('oc').title = T('oceanTitle'); $('oc').setAttribute('aria-label', T('oceanTitle')); }
+    if ($('sxReadFab')) $('sxReadFab').setAttribute('aria-label', T('fabRead'));
+    if ($('lo')) $('lo').setAttribute('aria-label', lang === 'en' ? 'Logout' : lang === 'ar' ? 'تسجيل الخروج' : 'خروج');
+    renderSmsSetupSteps();
+    mountIosFilmPlayer('smsInlineFilm');
+    if ($('appShell').style.display !== 'none') {
+      $('userRoleBadge').textContent = T(role === 'host' ? 'roleHostLabel' : 'roleGuestLabel');
+      setConnMode(connMode);
+      applyBuoy(activeBuoyId);
+      renderFleet();
+      renderSupport();
+      renderGuestTable();
+      renderSmsLists();
+      updIntPreview();
+      if (curSection === 'buoy-detail') renderDetailPage();
+      lastClkSec = -1; tickClk(true);
+    }
+  };
+
+  function renderSmsSetupSteps() {
+    var el = $('smsStepsList'); if (!el) return;
+    var items = lang === 'en' ? [
+      '1) Open Apple Shortcuts -> switch to the Automation tab at the bottom -> tap + (top or bottom).',
+      '2) Choose Create Personal Automation (or tap Automation below Search), scroll to Communication, and select Message (green icon).',
+      '3) In "When": tap the blue word Sender and switch it from contact to Message (so any buoy SIM works).',
+      '4) Open "where" / Message Contains and type RAYKA: in UPPERCASE letters with the colon (zero spaces).',
+      '5) Select Run Immediately (or turn OFF Ask/Confirm Before Run) so messages run automatically without prompts, then tap Next.',
+      '6) Tap New Blank Automation -> search for Run -> choose Run Shortcut.',
+      '7) Tap the faint blue word Shortcut inside the action and pick SAYRA-SMS from your list.',
+      '8) Expand the little arrow next to SAYRA-SMS -> tap Choose Variable next to Input -> select Shortcut Input (or Message).',
+      '9) Tap Done and verify the Automation toggle stays ON (green). Now 1 to 100+ buoys forward automatically!'
+    ] : lang === 'ar' ? [
+      '١) افتح تطبيق Shortcuts في آيفون ← انتقل إلى تبويب Automation أسفل الشاشة ← اضغط علامة +.',
+      '٢) اختر Create Personal Automation ← انتقل إلى Communication واختر Message (الأيقونة الخضراء).',
+      '٣) في قسم When: اضغط كلمة Sender الزرقاء وحوّلها من جهة اتصال إلى Message (لتستقبل من أي عوامة).',
+      '٤) افتح خيار contains واكتب كلمة RAYKA: بحروف إنجليزية كبيرة مع النقطتين وبدون فراغ.',
+      '٥) اختر Run Immediately وأوقف Ask Before Run ليعمل تلقائياً بدون تأكيد، ثم اضغط Next.',
+      '٦) اضغط New Blank Automation ← ابحث عن Run واختر Run Shortcut.',
+      '٧) اضغط كلمة Shortcut في الإجراء واختر SAYRA-SMS من القائمة.',
+      '٨) افتح السهم الصغير بجانب SAYRA-SMS ← مقابل Input اضغط Choose Variable واختر Shortcut Input (أو Message).',
+      '٩) اضغط Done وتأكد أن Automation مفعّل. بذلك ستصل جميع رسائل العوامات تلقائياً للوحة!'
+    ] : [
+      '۱) در آیفون وارد اپ Shortcuts شوید ← پایین صفحه تب Automation را بزنید ← علامت + بالا یا پایین را انتخاب کنید.',
+      '۲) گزینه Create Personal Automation (یا دکمه Automation زیر نوار جستجو) را بزنید ← اسکرول کرده در بخش Communication گزینه Message (آیکون سبز) را انتخاب کنید.',
+      '۳) در ردیف When: روی کلمهٔ آبیِ Sender بزنید و آن را از مخاطب به Message تغییر دهید تا برای هر تعداد سیم‌کارت بویه (۱ تا ۱۰۰+) کار کند.',
+      '۴) بخش Message Contains / where را باز کنید و عبارت دقیق RAYKA: را با حروف بزرگ انگلیسی و دونقطه (بدون فاصله) بنویسید.',
+      '۵) حتماً گزینه Run Immediately را انتخاب کنید (در iOS قدیمی‌تر تیک Ask / Confirm Before Run را خاموش کنید) تا بدون پرس‌وجو خودکار اجرا شود و سپس Next را بزنید.',
+      '۶) در صفحه Actions گزینه New Blank Automation را بزنید، در کادر Search عبارت Run را جستجو کنید و Run Shortcut را انتخاب نمایید.',
+      '۷) روی کلمهٔ آبی کمرنگ Shortcut در باکس اضافه‌شده لمس کنید و شورت‌کات نصب‌شده SAYRA-SMS را از لیست برگزینید.',
+      '۸) فلش کوچک کنار SAYRA-SMS را باز کنید ← مقابل Input روی Choose Variable بزنید ← گزینهٔ Shortcut Input (یا Message) را انتخاب نمایید.',
+      '۹) بالا دکمه Done را بزنید و مطمئن شوید سوئیچ این Automation روشن (سبز) است. تمام! از این پس هر پیامک RAYKA: از هر بویه خودکار به داشبورد منتقل می‌شود.'
+    ];
+    el.innerHTML = items.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+  }
+
+  /* ---------------- Auth / Login + Real Camera QR Scanner ---------------- */
+  window.selectRole = function (r) {
+    role = r;
+    $('roleBtnHost').classList.toggle('on', r === 'host');
+    $('roleBtnGuest').classList.toggle('on', r === 'guest');
+    $('hostPanel').style.display = r === 'host' ? 'block' : 'none';
+    $('guestPanel').style.display = r === 'guest' ? 'flex' : 'none';
+    tone(520, 0.12);
+  };
+  function showAuthError(msg) {
+    var el = $('authErr');
+    if (el) el.textContent = msg || '';
+  }
+  function hideAuthError() { showAuthError(''); }
+
+  window.setHostMode = function (m) {
+    $('btnModeLogin').classList.toggle('on', m === 'login');
+    $('btnModeSignup').classList.toggle('on', m === 'signup');
+    $('hostSubSeg').style.display = m === 'forgot' ? 'none' : 'flex';
+    $('hostLoginForm').style.display = m === 'login' ? 'flex' : 'none';
+    $('hostSignupForm').style.display = m === 'signup' ? 'flex' : 'none';
+    $('hostForgotForm').style.display = m === 'forgot' ? 'flex' : 'none';
+    hideAuthError();
+    tone(500, 0.1);
+  };
+  window.backForgot1 = function () { $('forgotStep2').style.display = 'none'; $('forgotStep1').style.display = 'flex'; hideAuthError(); };
+  window.backSignup1 = function () { $('signupStep2').style.display = 'none'; $('signupStep1').style.display = 'flex'; hideAuthError(); };
+  window.toggleEye = function (inpId) { var inp = $(inpId); if (inp) inp.type = inp.type === 'password' ? 'text' : 'password'; };
+
+  /* ---------------- Saved Account Suggestions (iPhone PWA + Laptop + Android) ---------------- */
+  window.renderSavedLogins = function () {
+    var box = $('savedHostBox'), dl = $('savedHostDatalist');
+    var list = (S.listSavedHostAccounts && S.listSavedHostAccounts()) || [];
+    if (dl) dl.innerHTML = list.map(function (a) { return '<option value="' + esc(a.email) + '">'; }).join('');
+    if (box) {
+      if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; }
+      else {
+        box.style.display = 'flex';
+        box.innerHTML = '<div class="saved-accts-hdr"><span>' + esc(T('savedAccountsTitle')) + '</span></div>' +
+          '<div class="saved-accts-list">' + list.map(function (a) {
+            return '<div class="saved-chip"><button type="button" class="saved-chip-pick" onclick="pickSavedHost(\'' + esc(a.email) + '\')">' +
+              I('shield', 14) + '<span class="ltr">' + esc(a.email) + '</span></button>' +
+              '<button type="button" class="saved-chip-del" aria-label="Remove" onclick="removeSavedHost(\'' + esc(a.email) + '\')">✕</button></div>';
+          }).join('') + '</div>';
+      }
+    }
+    var gBox = $('savedGuestBox'), gp = S.getSavedGuestProfile ? S.getSavedGuestProfile() : null;
+    if (gBox) {
+      if (!gp || !gp.referralCode) { gBox.style.display = 'none'; gBox.innerHTML = ''; }
+      else {
+        gBox.style.display = 'flex';
+        gBox.innerHTML = '<div class="saved-accts-hdr"><span>' + esc(T('savedGuestTitle')) + '</span></div>' +
+          '<div class="saved-accts-list"><div class="saved-chip"><button type="button" class="saved-chip-pick" onclick="pickSavedGuest()">' +
+            I('user', 14) + '<span>' + esc(gp.guestName || 'Guest') + ' · <small class="ltr">' + esc(gp.referralCode) + '</small></span></button></div></div>';
+      }
+    }
+  };
+  window.pickSavedHost = async function (email) {
+    hideAuthError();
+    if ($('hostEmail')) $('hostEmail').value = email;
+    if (!S.unlockSavedHostPassword) return;
+    var r = await S.unlockSavedHostPassword(email);
+    if (r && r.ok && r.password) {
+      if ($('hostPass')) $('hostPass').value = r.password;
+      toast(lang === 'en' ? 'Saved credentials loaded — tap Sign In' : 'اطلاعات ذخیره شده وارد شد — روی ورود بزنید', 'info');
+      if ($('btnHostLoginSubmit')) $('btnHostLoginSubmit').focus();
+    } else if ($('hostPass')) {
+      $('hostPass').focus();
+    }
+  };
+  window.removeSavedHost = function (email) {
+    if (S.removeSavedHostAccount) S.removeSavedHostAccount(email);
+    renderSavedLogins();
+  };
+  window.pickSavedGuest = function () {
+    var gp = S.getSavedGuestProfile ? S.getSavedGuestProfile() : null;
+    if (!gp) return;
+    if ($('guestUser') && gp.guestName) $('guestUser').value = gp.guestName;
+    if ($('guestMobile') && gp.mobile) $('guestMobile').value = gp.mobile;
+    if ($('guestRef') && gp.referralCode) $('guestRef').value = gp.referralCode;
+  };
+
+  window.hostLoginSubmit = async function () {
+    var email = (($('hostEmail') && $('hostEmail').value) || '').trim().toLowerCase();
+    var pass = (($('hostPass') && $('hostPass').value) || '');
+    var remChk = $('remHostChk') ? !!$('remHostChk').checked : true;
+    hideAuthError();
+    if (!email || !pass) { showAuthError(T('errFillAllFields')); return; }
+
+    var netOffline = navigator.onLine === false || !S.sb || !S.ready;
+    if (!netOffline && S.checkCloudReachable) {
+      try { if (!(await S.checkCloudReachable(3500))) netOffline = true; } catch (e) {}
+    }
+    if (netOffline) {
+      var off = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
+      if (!off.ok) { showAuthError(off.reason === 'bad_creds' ? T('errBadCreds') : T('errOfflineNeedCache')); return; }
+      currentUser = off.user;
+      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pass, remChk);
+      connMode = connMode === 'online' ? 'sms' : connMode;
+      enterApp();
+      return;
+    }
+
+    var btn = $('btnHostLoginSubmit'); if (btn) btn.disabled = true;
+    try {
+      var res = await S.sb.auth.signInWithPassword({ email: email, password: pass });
+      if (res.error || !res.data || !res.data.user) {
+        if (/fetch|network|timeout|abort|failed/i.test(res.error && res.error.message || '')) {
+          var off2 = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
+          if (off2.ok) { currentUser = off2.user; connMode = 'sms'; enterApp(); return; }
+        }
+        showAuthError(T('errBadCreds'));
+        return;
+      }
+      var uid = res.data.user.id;
+      var hr = await S.sb.from('hosts').select('*').eq('id', uid).maybeSingle();
+      var row = hr.data;
+      if (hr.error || !row) { showAuthError(T('errBadCreds')); return; }
+      currentUser = {
+        role: 'host', uid: uid, username: row.username,
+        email: row.email, mobile: row.mobile, referralCode: row.referral_code || row.host_code || ''
+      };
+      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pass, remChk);
+      renderSavedLogins();
+      enterApp();
+    } catch (e) {
+      var off3 = S.tryOfflineLogin ? S.tryOfflineLogin(email, pass) : { ok: false };
+      if (off3.ok) { currentUser = off3.user; connMode = 'sms'; enterApp(); return; }
+      showAuthError(T('errNet'));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.sendActivationCode = async function (isResend) {
+    hideAuthError();
+    var u, em, pw, mob;
+    if (isResend && pendingSignup) {
+      u = pendingSignup.username; em = pendingSignup.email; pw = pendingSignup.password; mob = pendingSignup.mobile;
+    } else {
+      u = ($('suUser') && $('suUser').value || '').trim();
+      em = ($('suEmail') && $('suEmail').value || '').trim().toLowerCase();
+      pw = ($('suPass') && $('suPass').value || '').trim();
+      mob = S.cleanPhone ? S.cleanPhone(($('suMobile') && $('suMobile').value) || '') : (($('suMobile') && $('suMobile').value) || '').trim();
+    }
+    if (!u || !em || !pw || !mob) { showAuthError(T('errFillAllFields')); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { showAuthError(T('errBadEmail')); return; }
+    if (pw.length < 6) { showAuthError(T('errWeakPassword')); return; }
+    if (!S.sb || !S.ready || navigator.onLine === false) { showAuthError(T('errNet')); return; }
+
+    pendingSignup = { username: u, email: em, password: pw, mobile: mob };
+    var btn = $('btnSendSignupCode'); if (btn) btn.disabled = true;
+    try {
+      var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: true } });
+      if (r.error) {
+        var m = String(r.error.message || '').toLowerCase();
+        showAuthError((r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errNet'));
+        return;
+      }
+      $('signupStep1').style.display = 'none';
+      $('signupStep2').style.display = 'flex';
+      toastKey('codeResent', 'info');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.confirmActivation = async function () {
+    hideAuthError();
+    var code = S.normDigits(($('suCode') && $('suCode').value) || '').trim().replace(/\s+/g, '');
+    if (!pendingSignup || !code) { showAuthError(T('errWrongCode')); return; }
+    var btn = $('btnConfirmSignup'); if (btn) btn.disabled = true;
+    try {
+      var v = await S.sb.auth.verifyOtp({ email: pendingSignup.email, token: code, type: 'email' });
+      if (v.error || !v.data || !v.data.user) { showAuthError(T('errWrongCode')); return; }
+      var uid = v.data.user.id;
+      var ex = await S.sb.from('hosts').select('id').eq('id', uid).maybeSingle();
+      if (ex.data) {
+        await S.sb.auth.signOut();
+        pendingSignup = null; backSignup1();
+        showAuthError(lang === 'en' ? 'This email is already registered.' : 'این ایمیل قبلاً ثبت‌نام شده است.');
+        return;
+      }
+      var pwRes = await S.sb.auth.updateUser({ password: pendingSignup.password });
+      var samePw = pwRes.error && (pwRes.error.code === 'same_password' || /different from the old/i.test(pwRes.error.message || ''));
+      if (pwRes.error && !samePw) { showAuthError(T('errWeakPassword')); return; }
+
+      var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', row = null, dbErr = null;
+      for (var attempt = 0; attempt < 5; attempt++) {
+        var rc = ''; for (var k = 0; k < 6; k++) rc += chars[Math.floor(Math.random() * chars.length)];
+        var ur = await S.sb.from('hosts').upsert({
+          id: uid, username: pendingSignup.username, email: pendingSignup.email,
+          mobile: pendingSignup.mobile, referral_code: rc
+        }).select().single();
+        row = ur.data; dbErr = ur.error;
+        if (!dbErr || dbErr.code !== '23505') break;
+      }
+      if (dbErr || !row) { showAuthError(T('errNet')); return; }
+      if (row.host_code && row.referral_code !== row.host_code) {
+        var r2 = await S.sb.from('hosts').update({ referral_code: row.host_code }).eq('id', uid).select().single();
+        if (!r2.error && r2.data) row = r2.data;
+      }
+      currentUser = {
+        role: 'host', uid: uid, username: row.username, email: row.email,
+        mobile: row.mobile, referralCode: row.referral_code || row.host_code
+      };
+      if (S.saveOfflineLogin) S.saveOfflineLogin(currentUser, pendingSignup.password);
+      pendingSignup = null;
+      enterApp();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.sendResetCode = async function (isResend) {
+    hideAuthError();
+    var em = (isResend && pendingReset) ? pendingReset.email : (($('forgotEmail') && $('forgotEmail').value) || '').trim().toLowerCase();
+    if (!em) { showAuthError(T('errFillAllFields')); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { showAuthError(T('errBadEmail')); return; }
+    if (!S.sb || !S.ready || navigator.onLine === false) { showAuthError(T('errNet')); return; }
+    var btn = $('btnSendResetCode'); if (btn) btn.disabled = true;
+    try {
+      var r = await S.sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: false } });
+      if (r.error) {
+        var m = String(r.error.message || '').toLowerCase();
+        var isSmtp = (r.error.status >= 500) || /535|smtp|badcredentials|unexpected_failure|sending.*email/i.test(m);
+        showAuthError(isSmtp ? T('errSmtpFailed') : (r.error.status === 429 || m.indexOf('rate') >= 0 || m.indexOf('seconds') >= 0) ? T('errRateLimit') : T('errBadCreds'));
+        return;
+      }
+      pendingReset = { email: em };
+      $('forgotStep1').style.display = 'none';
+      $('forgotStep2').style.display = 'flex';
+      toastKey('codeResent', 'info');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.confirmReset = async function () {
+    hideAuthError();
+    var code = S.normDigits(($('resetCode') && $('resetCode').value) || '').trim().replace(/\s+/g, '');
+    var pw = (($('resetPass') && $('resetPass').value) || '').trim();
+    if (!pendingReset || !code) { showAuthError(T('errWrongCode')); return; }
+    if (pw.length < 6) { showAuthError(T('errWeakPassword')); return; }
+    var btn = $('btnConfirmReset'); if (btn) btn.disabled = true;
+    try {
+      var v = await S.sb.auth.verifyOtp({ email: 

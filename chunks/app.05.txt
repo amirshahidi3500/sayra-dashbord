@@ -1,0 +1,479 @@
+ox = S.addOutboxRecord({ phone: phone, seq: seq, body: body, buoyId: buoyId, status: status || 'wait' });
+    else {
+      smsOutbox.unshift({ phone: phone, seq: seq, ts: Date.now(), status: status || 'wait', buoyId: buoyId, body: body });
+    }
+    renderSmsLists();
+  }
+
+  async function runUnifiedCommand(b, kind, params, smsBody, applyFn, revertFn, label) {
+    if (!b || role !== 'host') { revertFn && revertFn(); return 'denied'; }
+    var onlineCapable = connMode === 'online' && navigator.onLine !== false && S.sb && S.ready && !(window.__RAYKA_LOCAL);
+    if (onlineCapable && S.checkCloudReachable) {
+      onlineCapable = await S.checkCloudReachable(2200);
+    }
+    if (onlineCapable) {
+      try {
+        var body = Object.assign({ buoy_id: b.id, kind: kind }, params || {});
+        if (S.isIOS && S.isIOS()) body.deliver = 'client';
+        var res = await S.sb.functions.invoke('buoy-command', { body: body });
+        var d = res && res.data;
+        if (res.error || !d || !d.ok) {
+          revertFn && revertFn();
+          toast((d && d.state === 'not_connected') ? T('stPendingBuoy') : T('errNet'), 'err');
+          return 'error';
+        }
+        if (d.state === 'saved_no_sms') {
+          applyFn && applyFn();
+          toastKey('saved');
+          return 'saved';
+        }
+        if (d.state === 'client_send' && d.message) {
+          recordOutboxItem(d.phone || b.sim, d.seq || '', d.message, b.id, 'wait');
+          if (S.openNativeSms) S.openNativeSms(d.phone || b.sim, d.message);
+        } else if (d.message) {
+          recordOutboxItem(d.phone || b.sim, d.seq || '', d.message, b.id, 'wait');
+        }
+        toastKey('cmdSentOk', 'info', { lbl: label || kind });
+        var finalSt = await pollCommandUntilAck(d.command_id, b.id, function () {
+          applyFn && applyFn();
+          if (S.updateOutboxAck) S.updateOutboxAck(d.seq, true, b.id);
+          renderSmsLists();
+          toast(lang === 'en' ? 'Buoy confirmed command' : lang === 'ar' ? 'تم تأكيد الأمر من العوامة' : 'بویه تأیید کرد؛ تغییر اعمال شد.', 'ok');
+        }, function () {
+          if (S.updateOutboxAck) S.updateOutboxAck(d.seq, false, b.id);
+          renderSmsLists();
+          toast(lang === 'en' ? 'Buoy rejected command' : 'بویه فرمان را رد کرد یا منقضی شد', 'err');
+        });
+        return finalSt;
+      } catch (e) {
+        revertFn && revertFn();
+        toastKey('errNet', 'err');
+        return 'error';
+      }
+    }
+
+    if (connMode === 'sms' && smsReceiver === 'proxy' && S.sendReceiverCommand) {
+      var pr = await S.sendReceiverCommand(localServerUrl, { buoy_id: b.id, kind: kind, params: params });
+      if (pr && pr.ok) {
+        applyFn && applyFn();
+        toastKey('cmdSentOk', 'ok', { lbl: label || kind });
+        return 'acked';
+      }
+      revertFn && revertFn();
+      toastKey('errNet', 'err');
+      return 'error';
+    }
+
+    if (connMode === 'esp' && S.sendNearEspCommand) {
+      var er = await S.sendNearEspCommand('https://192.168.4.1', { buoy_id: b.id, kind: kind, params: params, sms: smsBody });
+      if (er && er.ok) { applyFn && applyFn(); toastKey('cmdSentOk', 'ok', { lbl: label || kind }); return 'acked'; }
+    }
+
+    // Offline SMS Self (or offline queue): stamp SEQ and open Messages directly, and sync metadata/queue cleanly when back online
+    var seq = S.newSeq ? S.newSeq() : String(Math.floor(10000 + Math.random() * 89999));
+    var finalSms = smsBody.replace(/,SEQ=[A-Z0-9]+/i, '');
+    if (!/^RAYKA:SET,/i.test(finalSms) && finalSms.indexOf('SEQ=') === -1) finalSms = finalSms + ',SEQ=' + seq;
+    else if (finalSms.indexOf('SEQ=') === -1) finalSms = finalSms.replace(/^RAYKA:SET,/i, 'RAYKA:SET,SEQ=' + seq + ',');
+    recordOutboxItem(b.sim, seq, finalSms, b.id, 'wait');
+    if (S.openNativeSms && b.sim) S.openNativeSms(b.sim, finalSms);
+    else if (S.enqueueOfflineCommand) S.enqueueOfflineCommand({ opType: 'buoy_command', body: Object.assign({ buoy_id: b.id, kind: kind, deliver: 'client' }, params || {}) });
+    applyFn && applyFn();
+    toastKey('cmdSentOk', 'ok', { lbl: label || kind });
+    return 'sms_opened';
+  }
+
+  function executeSwitchCmd(k, to) {
+    var b = curB(); if (!b) return;
+    var p = $(PEND_IDS[k]), btn = $(k), bar = $('bar-' + k);
+    if (p) p.classList.add('s');
+    if (bar) bar.classList.add('run');
+    btn.disabled = true; btn.classList.remove('q');
+    var kind = k === 'swf' ? 'wifi' : 'switch';
+    var params = k === 'sp' ? { robot: to } : k === 'sr' ? { rs485: to } : k === 'sd' ? { display: to } : { on: to };
+    var part = k === 'sp' ? ('ROBOT=' + (to ? 1 : 0)) : k === 'sr' ? ('SKT=' + (to ? 1 : 0)) : k === 'sd' ? ('DISP=' + (to ? 1 : 0)) : ('WIFI=' + (to ? 1 : 0));
+    var smsCmd = 'RAYKA:SET,ID=' + b.id + ',' + part;
+    var metaPatch = k === 'sp' ? { robot: to } : k === 'sr' ? { rs485: to } : k === 'sd' ? { display: to } : { wifi: to };
+
+    runUnifiedCommand(b, kind, params, smsCmd, function () {
+      b.sw[k] = to;
+      b.meta = Object.assign({}, b.meta || {}, metaPatch);
+      saveBuoyMeta(b);
+      applyBuoy(b.id);
+    }, function () {
+      applyBuoy(b.id);
+    }, T(SW_KEYS[k])).finally(function () {
+      if (p) p.classList.remove('s');
+      if (bar) bar.classList.remove('run');
+      btn.disabled = false;
+      syncCommandLockState();
+    });
+  }
+
+  ['sp', 'sr', 'sd', 'swf'].forEach(function (k) {
+    $(k).onclick = function () {
+      if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
+      var b = curB(); if (!b) return;
+      if (k !== 'sp' && !b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
+      var next = !b.sw[k], nm = T(SW_KEYS[k]), label = nm + ' · ' + (next ? 'ON' : 'OFF');
+      var part = k === 'sp' ? ('ROBOT=' + (next ? 1 : 0)) : k === 'sr' ? ('SKT=' + (next ? 1 : 0)) : k === 'sd' ? ('DISP=' + (next ? 1 : 0)) : ('WIFI=' + (next ? 1 : 0));
+      var smsLine = 'RAYKA:SET,ID=' + b.id + ',' + part;
+      var qLabel = lang === 'en' ? 'Queue' : lang === 'ar' ? 'إضافة للقائمة' : 'افزودن به صف';
+      openConfirm(nm + (next ? (lang === 'en' ? ' ON?' : ' روشن شود؟') : (lang === 'en' ? ' OFF?' : ' خاموش شود؟')) + '\n[' + smsLine + ']', [
+        { label: T('cancelBtn') },
+        { label: qLabel, cls: 'btn-warn', fn: function () {
+          batchQ = batchQ.filter(function (x) { return x.k !== k; });
+          batchQ.push({ k: k, to: next, part: part, label: label, buoyId: b.id, phone: b.sim });
+          $(k).classList.add('q'); renderBatchQ();
+        }},
+        { label: T('sendBtn'), cls: 'btn-pri', fn: function () { executeSwitchCmd(k, next); } }
+      ]);
+    };
+  });
+
+  /* Unified Command Confirmation + SMS Command Dispatch Helper (with Queue option in BOTH Online & Offline modes) */
+  function dispatchCommandSms(cmdLabel, smsBody, targetBuoy, applyFn, revertFn, apiKind, apiParams, setParts) {
+    var b = targetBuoy || curB(); if (!b) return;
+    var msg = T('cmdSendConfirm', { lbl: cmdLabel }) + '\n[' + smsBody + ']';
+    var qLabel = lang === 'en' ? 'Queue SMS' : lang === 'ar' ? 'إضافة للقائمة' : 'افزودن به صف';
+    openConfirm(msg, [
+      { label: T('cancelBtn'), fn: function () { if (revertFn) revertFn(); } },
+      { label: qLabel, cls: 'btn-warn', fn: function () {
+        batchQ.push({
+          k: null, kind: apiKind || null, params: apiParams || null, parts: setParts || null,
+          label: cmdLabel, body: smsBody, buoyId: b.id, phone: b.sim, applyFn: applyFn, revertFn: revertFn
+        });
+        renderBatchQ();
+      }},
+      { label: T('sendBtn'), cls: 'btn-pri', fn: function () {
+        if (apiKind) {
+          runUnifiedCommand(b, apiKind, apiParams, smsBody, applyFn, revertFn, cmdLabel);
+        } else {
+          if (applyFn) applyFn();
+          recordOutboxItem(b.sim, '', smsBody, b.id, 'wait');
+          if (S.openNativeSms && b.sim) S.openNativeSms(b.sim, smsBody);
+          toastKey('cmdSentOk', 'ok', { lbl: cmdLabel });
+        }
+      }}
+    ]);
+  }
+  window.triggerInstantTelem = function () {
+    var b = curB(); if (!b) return;
+    if (role !== 'host') { toastKey('hostOnlyErr', 'err'); return; }
+    if (!b.sw.sp) { toast(T('buoyOffLockNote'), 'err'); return; }
+    var btn = $('btnTelem'), bar = $('bar-telem');
+    dispatchCommandSms(T('ctlTelem'), 'RAYKA:SET,ID=' + b.id + ',TELEM=1', b, function () {
+      if (btn) btn.classList.add('busy');
+      if ($('itmSendTxt')) $('itmSendTxt').textContent = T('sendingBtn');
+      if (bar) bar.classList.add('run');
+      setTimeout(function () {
+        if (btn) btn.classList.remove('busy');
+        if ($('itmSendTxt')) $('itmSendTxt').textContent = T('sendBtn');
+        if (bar) bar.classList.remove('run');
+      }, 1200);
+    }, null, 'telem', {}, ['TELEM=1']);
+  };
+
+  /* ---------------- Fleet Management ---------------- */
+  window.renderFleet = function () {
+    var grid = $('fleetGrid'), isHost = role === 'host', isOff = connMode !== 'online' || navigator.onLine === false;
+    $('btnAddBuoy').style.display = isHost ? '' : 'none';
+    $('fleetLockNote').style.display = (!isHost || isOff) ? 'block' : 'none';
+    $('fleetLockNote').textContent = !isHost ? T('fleetGuestLock') : T('fleetOffLock');
+
+    var stLabel = {
+      has_data: [T('stHasData'), 'var(--gr)'],
+      connected: [T('stConnected'), 'var(--bl)'],
+      pending_buoy: [T('stPendingBuoy'), 'var(--am)'],
+      pending_host: [T('stPendingHost'), 'var(--am)']
+    };
+    grid.innerHTML = buoys.map(function (b) {
+      var st = stLabel[b.pairStatus] || stLabel.connected;
+      var active = b.id === pendingBuoyId;
+      var menu = isHost ? (
+        '<div class="bc-dots" onclick="event.stopPropagation()">' +
+          '<button type="button" class="ib" style="width:30px;height:30px" onclick="toggleBuoyMenu(\'' + b.id + '\')">⋮</button>' +
+          '<div class="bc-menu" id="bmenu-' + b.id + '">' +
+            (b.pairStatus === 'pending_host' ? '<button type="button" onclick="openModal(\'verifyModal\',\'' + b.id + '\')">' + T('menuVerify') + '</button>' : '') +
+            (b.pairStatus === 'pending_buoy' ? '<button type="button" onclick="openModal(\'pairPassModal\',\'' + b.id + '\')">' + T('menuPairPass') + '</button><button type="button" onclick="openModal(\'verifyModal\',\'' + b.id + '\')">' + T('menuVerify') + '</button>' : '') +
+            '<button type="button" onclick="openModal(\'editModal\',\'' + b.id + '\')">' + T('menuEdit') + '</button>' +
+            '<button type="button" class="dng" onclick="deleteDemoBuoy(\'' + b.id + '\')">' + T('menuDelete') + '</button>' +
+          '</div>' +
+        '</div>'
+      ) : '';
+      return '<div class="g buoy-card ' + (active ? 'active' : '') + '" onclick="previewFleetBuoy(\'' + b.id + '\')">' +
+        '<div class="bc-top">' +
+          '<span class="bc-id">' + I('an', 14) + ' ' + esc(b.id) + '</span>' +
+          menu +
+        '</div>' +
+        '<div class="bc-st-row"><span class="pill-badge" style="--c:' + st[1] + '">' + esc(st[0]) + '</span></div>' +
+        '<div style="font-weight:800;font-size:.94rem;overflow-wrap:anywhere">' + esc(bName(b)) + '</div>' +
+        '<div style="font-size:.75rem;color:var(--mu);margin-top:2px;overflow-wrap:anywhere">' + esc(bPlace(b)) + '</div>' +
+        '<div class="bc-foot"><span>' + T('voltageLbl') + ' <b class="ltr">' + F(b.vbat, 1) + ' V</b></span><span class="pill-badge" style="--c:' + socToColor(b.soc) + '">' + F(b.soc) + (lang === 'en' ? '%' : '٪') + '</span></div>' +
+      '</div>';
+    }).join('');
+  };
+  window.previewFleetBuoy = function (id) { pendingBuoyId = id; renderFleet(); };
+  window.openBuoyDetail = function (id) { detailBuoyId = id; showSection('buoy-detail'); };
+  window.toggleBuoyMenu = function (id) {
+    [].forEach.call(document.querySelectorAll('.bc-menu'), function (m) { if (m.id !== 'bmenu-' + id) m.classList.remove('s'); });
+    var el = $('bmenu-' + id); if (el) el.classList.toggle('s');
+  };
+  window.saveFleetSelection = function () { applyBuoy(pendingBuoyId); renderFleet(); toastKey('saved'); };
+  window.deleteDemoBuoy = async function (id) {
+    if (role !== 'host') return;
+    if (buoys.length <= 1) { toast(lang === 'en' ? 'Cannot delete the last buoy.' : 'امکان حذف آخرین بویه وجود ندارد.', 'err'); return; }
+    openConfirm((lang === 'en' ? 'Delete buoy ' : 'حذف دائمی بویه ') + id + '?', [
+      { label: T('cancelBtn') },
+      { label: T('menuDelete'), cls: 'btn-dng', fn: async function () {
+        var reach = (connMode === 'online' && S.sb && S.ready && navigator.onLine !== false) ? (S.checkCloudReachable ? await S.checkCloudReachable(2000) : true) : false;
+        if (reach) {
+          var r = await S.sb.rpc('delete_buoy', { p_id: id });
+          if (r.error) { toast(r.error.message || T('errNet'), 'err'); return; }
+        } else if (S.enqueueOfflineCommand && !String(id).startsWith('OFF-')) {
+          S.enqueueOfflineCommand({ opType: 'delete_buoy', id: id });
+        }
+        if (S.purgeBuoyIdb) await S.purgeBuoyIdb(id);
+        buoys = buoys.filter(function (x) { return x.id !== id; });
+        if (activeBuoyId === id) applyBuoy(buoys[0] ? buoys[0].id : null);
+        persistBuoySnapshot();
+        renderFleet();
+        toastKey('saved');
+      }}
+    ]);
+  };
+
+  /* ---------------- Comprehensive Buoy Detail (Filtered Range + Synced Crosshair + All-Excel) ---------------- */
+  function fmtYMD(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function fmtShortDate(d) { return d.toLocaleDateString(dateLocale()); }
+
+  function haversineM(lat1, lon1, lat2, lon2) {
+    if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return 0;
+    var R = 6371000, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  function detailWindowRange() {
+    var tf = ($('dTimeFrom') && $('dTimeFrom').value) || '00:00';
+    var tt = ($('dTimeTo') && $('dTimeTo').value) || '23:59';
+    if (detailMode === 'live') {
+      var to0 = new Date();
+      return { from: new Date(to0.getTime() - 7 * 864e5), to: to0 };
+    }
+    var from = new Date(calFrom.getFullYear(), calFrom.getMonth(), calFrom.getDate(), +tf.split(':')[0] || 0, +tf.split(':')[1] || 0, 0);
+    var to = new Date(calTo.getFullYear(), calTo.getMonth(), calTo.getDate(), +tt.split(':')[0] || 23, +tt.split(':')[1] || 59, 59);
+    if (to < from) { var tmp = from; from = to; to = tmp; }
+    return { from: from, to: to };
+  }
+
+  function normalizeDetailRows(rawRows, b) {
+    if (!Array.isArray(rawRows) || !rawRows.length) return [];
+    var baseLat = null, baseLon = null;
+    rawRows.forEach(function (r) {
+      if (baseLat === null && r.lat != null && r.lon != null) { baseLat = Number(r.lat); baseLon = Number(r.lon); }
+    });
+    if (baseLat === null && b && b.lat != null && b.lon != null) { baseLat = Number(b.lat); baseLon = Number(b.lon); }
+    var span = rawRows.length > 1 ? Math.abs(Date.parse(rawRows[rawRows.length - 1].device_ts || rawRows[rawRows.length - 1].cached_at) - Date.parse(rawRows[0].device_ts || rawRows[0].cached_at)) : 0;
+    return rawRows.map(function (r) {
+      var t = new Date(r.device_ts || r.cached_at || Date.now());
+      var hm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+      var la = r.lat != null ? Number(r.lat) : null, lo = r.lon != null ? Number(r.lon) : null;
+      return {
+        t: t,
+        lbl: span > 26 * 3600000 ? ((t.getMonth() + 1) + '/' + t.getDate() + ' ' + hm) : hm,
+        dtLbl: t.toLocaleDateString(dateLocale()) + ' · ' + hm,
+        vbat: r.battery_voltage != null ? Number(r.battery_voltage) : null,
+        curr: r.current_ma != null ? Number(r.current_ma) : null,
+        rssi: r.rssi != null ? Number(r.rssi) : null,
+        drift: (la != null && lo != null && baseLat != null) ? haversineM(baseLat, baseLon, la, lo) : 0,
+        ti: r.temp_in != null ? Number(r.temp_in) : (b && b.ti != null ? b.ti : null),
+        rh: r.hum_int != null ? Number(r.hum_int) : null,
+        to: r.temp_ext != null ? Number(r.temp_ext) : null,
+        lat: la,
+        lon: lo,
+        roll: r.roll != null ? Number(r.roll) : null,
+        pitch: r.pitch != null ? Number(r.pitch) : null,
+        yaw: r.yaw != null ? Number(r.yaw) : null
+      };
+    });
+  }
+
+  function getFilteredDetailRows(b) {
+    b = b || detB();
+    if (!b) return [];
+    var win = detailWindowRange();
+    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
+    if (seriesCache.key === ck) return seriesCache.rows;
+    return seriesCache.buoyId === b.id ? seriesCache.rows : [];
+  }
+
+  var detailFetchBusy = false;
+  async function loadDetailData(forceRefetch) {
+    var b = detB(); if (!b) return;
+    var win = detailWindowRange();
+    var ck = [b.id, detailMode, Math.floor(win.from.getTime() / 60000), Math.floor(win.to.getTime() / 60000)].join('|');
+    if (!forceRefetch && seriesCache.key === ck && Date.now() - (seriesCache.at || 0) < 30000) {
+      renderDetailAll();
+      return;
+    }
+    if (detailFetchBusy) return;
+    detailFetchBusy = true;
+    var fromIso = win.from.toISOString(), toIso = win.to.toISOString();
+    var rowsRaw = null;
+    try {
+      if (connMode === 'online' && S.sb && S.ready && navigator.onLine !== false && !(window.__RAYKA_LOCAL)) {
+        try {
+          var PAGE = 1000, cols = 'device_ts,lat,lon,battery_voltage,solar_voltage,current_ma,temp_in,temp_ext,hum_int,leak,gps_fix,sat,rssi,roll,pitch,yaw';
+          var r0 = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
+            .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(0, PAGE - 1);
+          if (!r0.error && Array.isArray(r0.data)) {
+            rowsRaw = r0.data;
+            var p = 1;
+            while (r0.data.length === PAGE && p < 6 && rowsRaw.length === p * PAGE) {
+              var rn = await S.sb.from('telemetry').select(cols).eq('buoy_id', b.id)
+                .gte('device_ts', fromIso).lte('device_ts', toIso).order('device_ts', { ascending: true }).range(p * PAGE, (p + 1) * PAGE - 1);
+              if (!rn.error && Array.isArray(rn.data) && rn.data.length) rowsRaw = rowsRaw.concat(rn.data);
+              else break;
+              if (rn.data.length < PAGE) break;
+              p++;
+            }
+          }
+        } catch (e) { rowsRaw = null; }
+      }
+      if (!rowsRaw || !rowsRaw.length) {
+        if (S.getBuoyHistoryFromCache) rowsRaw = await S.getBuoyHistoryFromCache(b.id, fromIso, toIso);
+      }
+      var norm = normalizeDetailRows(rowsRaw || [], b);
+      seriesCache = { key: ck, buoyId: b.id, rows: norm, at: Date.now() };
+      renderDetailAll();
+    } finally {
+      detailFetchBusy = false;
+    }
+  }
+
+  function detailDefs(b, s, rows) {
+    s = s || {};
+    var socS = s.vbat != null ? S.estimateSocFromVoltage(s.vbat) : (b && b.soc);
+    return [
+      { id: 'bat', ic: 'bat', col: '#10b981', title: lang === 'en' ? 'Battery & Charge' : lang === 'ar' ? 'البطارية والشحن' : 'باتری و شارژ', val: s.vbat != null ? (F(s.vbat, 2) + ' V · ' + F(socS) + (lang === 'en' ? '%' : '٪')) : '—', data: rows.map(function (r) { return r.vbat; }), lbl: 'Voltage (V)', colHead: 'Battery Voltage (V)' },
+      { id: 'solar', ic: 'sun', col: '#f59e0b', title: lang === 'en' ? 'Solar Panel' : lang === 'ar' ? 'الألواح الشمسية' : 'پنل خورشیدی', val: T('dSoon'), soon: true },
+      { id: 'curr', ic: 'bolt', col: '#06b6d4', title: lang === 'en' ? 'Current Draw' : lang === 'ar' ? 'التيار المستهلك' : 'جریان مصرفی', val: s.curr != null ? (F(s.curr) + ' mA') : '—', data: rows.map(function (r) { return r.curr; }), lbl: 'mA', colHead: 'Current (mA)' },
+      { id: 'gsm', ic: 'sig', col: '#64748b', title: lang === 'en' ? 'GSM RSSI' : lang === 'ar' ? 'قوة إشارة GSM' : 'قدرت سیگنال GSM', val: s.rssi != null ? (s.rssi + ' dBm') : '—', data: rows.map(function (r) { return r.rssi; }), lbl: 'RSSI (dBm)', colHead: 'GSM RSSI (dBm)' },
+      { id: 'pos', ic: 'map', col: '#ef4444', title: lang === 'en' ? 'GPS Position & Drift' : lang === 'ar' ? 'موقع GPS والانحراف' : 'موقعیت و جابجایی GPS', val: (s.lat != null && s.lon != null) ? (s.lat.toFixed(4) + '°, ' + s.lon.toFixed(4) + '°') : '—', data: rows.map(function (r) { return r.drift; }), lbl: 'Drift (m)', colHead: 'Drift (m)' },
+      { id: 'tin', ic: 'th', col: '#8b5cf6', title: lang === 'en' ? 'Inside Temperature' : lang === 'ar' ? 'الحرارة الداخلية' : 'دمای داخل', val: s.ti != null ? (F(s.ti, 1) + ' °C') : '—', data: rows.map(function (r) { return r.ti; }), lbl: '°C', colHead: 'Inside Temp (C)' },
+      { id: 'hin', ic: 'wave', col: '#06b6d4', title: lang === 'en' ? 'Inside Humidity' : lang === 'ar' ? 'الرطوبة الداخلية' : 'رطوبت داخل', val: s.rh != null ? (F(s.rh) + (lang === 'en' ? '%' : '٪')) : '—', data: rows.map(function (r) { return r.rh; }), lbl: '%', colHead: 'Inside RH (%)' },
+      { id: 'tout', ic: 'wave', col: '#f97316', title: lang === 'en' ? 'Outside Temp (Sea)' : lang === 'ar' ? 'الحرارة الخارجية (البحر)' : 'دمای بیرون (دریا)', val: s.to != null ? (F(s.to, 1) + ' °C') : '—', data: rows.map(function (r) { return r.to; }), lbl: '°C', colHead: 'Outside Temp (C)' },
+      { id: 'att', ic: 'cmp', col: '#38bdf8', title: T('attTitle'), val: (s.roll != null || s.pitch != null) ? (F(s.roll || 0, 1) + '° / ' + F(s.pitch || 0, 1) + '° / ' + (s.yaw != null ? (F(s.yaw, 0) + '°') : '—')) : '—', data: rows.map(function (r) { return r.roll; }), datasets: [
+        { label: 'Roll (deg)', color: '#38bdf8', data: rows.map(function (r) { return r.roll; }) },
+        { label: 'Pitch (deg)', color: '#a855f7', data: rows.map(function (r) { return r.pitch; }) },
+        { label: 'Yaw (deg)', color: '#10b981', data: rows.map(function (r) { return r.yaw; }) }
+      ], lbl: 'Angle (deg)', colHead: 'Roll (deg)' },
+      { id: 'hout', ic: 'wave', col: '#64748b', title: lang === 'en' ? 'Outside Humidity' : lang === 'ar' ? 'الرطوبة الخارجية' : 'رطوبت بیرون', val: '—', soon: true }
+    ];
+  }
+
+  /* Chart.js Plugin: Vertical Crosshair + Battery 6.0V Warning & 5.8V ESP32 Cutoff Reference Lines */
+  var detailCursorPlugin = {
+    id: 'sxDetailCursor',
+    afterDatasetsDraw: function (chart) {
+      var a = chart.chartArea;
+      var ctx = chart.ctx;
+      if (a && chart.config && chart.config._isBatChart && chart.scales && chart.scales.y) {
+        var drawRef = function (val, col, label) {
+          var y = chart.scales.y.getPixelForValue(val);
+          if (!(y >= a.top && y <= a.bottom)) return;
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.moveTo(a.left, y); ctx.lineTo(a.right, y); ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.font = 'bold 10px Vazirmatn, sans-serif';
+          ctx.fillText(label, a.left + 6, Math.max(a.top + 11, y - 4));
+          ctx.restore();
+        };
+        drawRef(6.0, 'rgba(245,158,11,.9)', '6.0V Warn');
+        drawRef(5.8, 'rgba(239,68,68,.95)', '5.8V ESP32 Cutoff');
+      }
+      if (detailSelIdx === null || !chart.scales || !chart.scales.x) return;
+      var x = chart.scales.x.getPixelForValue(detailSelIdx);
+      if (!a || !(x >= a.left - 1 && x <= a.right + 1)) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239,68,68,.92)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(x, a.top); ctx.lineTo(x, a.bottom); ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  function pickDetailSample(idx) {
+    var b = detB(), rows = getFilteredDetailRows(b);
+    if (!rows.length) return;
+    if (idx !== null && (idx < 0 || idx >= rows.length)) idx = null;
+    detailSelIdx = (detailSelIdx === idx) ? null : idx;
+    var s = detailSelIdx !== null ? rows[detailSelIdx] : rows[rows.length - 1];
+    detailDefs(b, s, rows).forEach(function (d) {
+      var v = $('accHeadVal-' + d.id);
+      if (v) v.textContent = d.val;
+    });
+    renderDetailMap(b, rows);
+    Object.keys(detailCharts).forEach(function (k) {
+      if (detailCharts[k]) detailCharts[k].draw();
+    });
+  }
+
+  function renderDetailPage() {
+    var sel = $('detailBuoySelect');
+    sel.innerHTML = buoys.map(function (b) {
+      return '<option value="' + b.id + '"' + (b.id === detailBuoyId ? ' selected' : '') + '>' + b.id + ' — ' + esc(bName(b)) + '</option>';
+    }).join('');
+    loadDetailData(true);
+  }
+  window.selectDetailBuoy = function (id) { detailBuoyId = id; detailSelIdx = null; loadDetailData(true); };
+  window.resetDetailLive = function () { detailMode = 'live'; detailSelIdx = null; calOpen = false; $('detailCal').setAttribute('hidden', ''); loadDetailData(true); };
+  window.onDetailFilterChange = function () { detailMode = 'range'; detailSelIdx = null; loadDetailData(true); };
+  window.clearDetailSample = function () { detailSelIdx = null; pickDetailSample(null); renderDetailAll(); };
+
+  window.shiftCalMonth = function (delta) { calOffset += delta; renderCal(); };
+  window.resetCalMonth = function () { calOffset = 0; renderCal(); };
+  window.toggleCal = function (which) {
+    if (calOpen && calPick === which) { calOpen = false; $('detailCal').setAttribute('hidden', ''); return; }
+    calOpen = true; calPick = which; detailMode = 'range';
+    $('detailCal').removeAttribute('hidden');
+    renderCal();
+  };
+  function renderCal() {
+    var base = new Date();
+    var monthHtml = function (offset) {
+      var d = new Date(base.getFullYear(), base.getMonth() + calOffset + offset, 1);
+      var mName = d.toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
+      var first = d.getDay(), days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      var cells = '';
+      for (var e = 0; e < first; e++) cells += '<span></span>';
+      for (var day = 1; day <= days; day++) {
+        var cur = new Date(d.getFullYear(), d.getMonth(), day);
+        var cls = 'cal-day';
+        if (fmtYMD(cur) === fmtYMD(calFrom) || fmtYMD(cur) === fmtYMD(calTo)) cls += ' sel';
+        else if (cur > calFrom && cur < calTo) cls += ' in';
+        cells += '<button type="button" class="' + cls + '" onclick="event.stopPropagation(); pickCalDay(' + cur.getTime() + ')">' + F(day) + '</button>';
+      }
+      return '<div class="cal-m"><div style="font-weight:800;font-size:.82rem;text-align:center;margin-bottom:6px">' + mName + '</div><div class="cal-grid">' +
+        ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(function (w) { return '<span class="cal-wd">' + w + '</span>'; }).join('') + cells + '</div></div>';
+    };
+    var pLbls = lang === 'en' ? ['24h', '3d', '7d', '14d'] : lang === 'ar' ? ['٢٤ ساعة', '٣ أيام', '٧ أيام', '١٤ يوماً'] : ['۲۴ ساعت', '۳ روز', '۷ روز', '۱۴ روز'];
+    $('detailCal').innerHTML =
+      '<div class="cal-hdr">' +
+        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(-1)" aria-label="Previous month">&lsaquo;</button>' +
+        '<button type="button" class="btn btn-sm" onclick="event.stopPropagation(); resetCalMonth()">' + esc(T('calToday')) + '</button>' +
+        '<button type="button" class="cal-nav-btn" onclick="event.stopPropagation(); shiftCalMonth(1)" aria-label="Next month">&rsaquo;</button>' +
+      '</div>' +
+      '<div class="cal-months">' + monthHtml(-1) + monthHtml(0) + '</div>' +
+      '<div class="cal-presets">' +
+        [1, 3, 7, 14].map(function (d, i) { return '<button type="button" onclick="event.stopPropagation(); presetRange(' + d + ')">' + pLbls[i] + '</button>'; }).join('') +
+      '</div>';
+  }
+  window.pickCalDay = function (ms) {
+    var d = new Date(ms);
+    if (calPick === 'start') { calFrom = d; if (calFrom > calTo) calTo = d; calPick = 'end'; }
+    else { calTo = d; if (calTo < calFrom) calFrom = d; calOpen = false; $('detailCal'
